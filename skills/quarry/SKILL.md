@@ -1,6 +1,6 @@
 ---
 name: quarry
-description: "Quarry: asynchronous narrative engine skill for the Quarry project (ZeroClaw skill, v0.1)."
+description: "Quarry narrative engine"
 version: 0.1.0
 ---
 
