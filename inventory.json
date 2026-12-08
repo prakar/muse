@@ -82,6 +82,14 @@
     {
       "class": "lab",
       "globs": [
+        "skills/**"
+      ],
+      "why": "v1 ZeroClaw skill (Termux paths, narratives.db, Telegram bot): rewrite for Muse or move out of the public repo",
+      "expires": "2026-12-31"
+    },
+    {
+      "class": "lab",
+      "globs": [
         "code/lab/long_notes.js"
       ],
       "why": "head-versus-tail extraction trial, roadmap track A",
