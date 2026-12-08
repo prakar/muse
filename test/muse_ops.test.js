@@ -188,11 +188,23 @@ test('internal candidates step receives its flags (regression: --edited was stri
 
 test('backup policy: only steps that can destroy non-rebuildable data back up first', () => {
   const f = fixture(), c = ctxOf(f), has = steps => steps.some(x => x.args.includes('backup'));
-  assert.ok(Cat.TASK.get('reprocess-edited').backup, 're-processing edited notes replaces facts, so it always backs up');
+  assert.ok(Cat.TASK.get('reprocess-edited').backup && Cat.TASK.get('reprocess-edited').backupAbove === 25, 're-processing edited notes replaces facts, so it backs up, but only when more than 25 notes are replaced');
   assert.strictEqual(typeof Cat.TASK.get('nuggetize').backup, 'function', 'nuggetize backs up only in the modes that replace finished notes');
-  const T = Cat.TASK.get('nuggetize'); assert.ok(T.backup({ mode: 'note' }) && T.backup({ mode: 'redo' }) && !T.backup({ mode: 'limit' }) && !T.backup({ mode: 'all' }) && !T.backup({ mode: 'short' }));
+  const T = Cat.TASK.get('nuggetize'); assert.ok(!T.backup({ mode: 'note' }) && T.backup({ mode: 'redo' }) && !T.backup({ mode: 'limit' }) && !T.backup({ mode: 'all' }) && !T.backup({ mode: 'short' }));
   ['index', 'migrate', 'dedupe', 'wordplay', 'refresh', 'refresh-process'].forEach(id => { const t = Cat.TASK.get(id); assert.ok(!t.backup && t.safe, id + ' carries its reason instead of a backup'); });
   assert.ok(Cat.TASK.get('backup') && Cat.TASK.get('restore'), 'the explicit Back up button and Restore remain');
+});
+
+test('backup is proportional: a handful of replaced notes makes no copy and says so; a large run copies first', () => {
+  const f = fixture(), c = ctxOf(f), T = Cat.TASK.get('reprocess-edited'), was = T.expectValue, labels = (n) => Cat.plan('reprocess-edited', {}, { go: true, expect: n, ctx: c }).steps.map(x => x.label);
+  try {
+    T.expectValue = () => 3;   assert.ok(!labels(3).includes('Back up first') && labels(3).includes('No backup needed'), 'three notes: no copy, and the report says why');
+    T.expectValue = () => 25;  assert.ok(!labels(25).includes('Back up first'), 'exactly the limit still makes no copy');
+    T.expectValue = () => 26;  assert.ok(labels(26)[0] === 'Back up first' && !labels(26).includes('No backup needed'), 'above the limit the copy comes first');
+    T.expectValue = () => { throw new Error('count unreadable'); }; assert.ok(Cat.plan('reprocess-edited', {}, { go: false, ctx: c }).steps.length > 0);
+  } finally { T.expectValue = was; }
+  const N = Cat.TASK.get('nuggetize'); assert.ok(!N.backup({ mode: 'note' }), 'one note is never worth a copy');
+  assert.match(Cat.describe(T).backupNote, /more than 25/); assert.strictEqual(Cat.describe(T).backupAbove, 25);
 });
 
 // ---- ollama-start: the Admin button that starts the embedding server (fakes only: nothing real is started)

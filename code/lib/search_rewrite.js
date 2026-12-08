@@ -1,7 +1,7 @@
 'use strict';
 // The question rewriter: one cheap LLM call turns a question into a short plain-language passage (concrete terms, idioms spelled out) that is then searched
 // by meaning. Cached forever per (question, prompt version, model) in the search cache. The passage is only ever used for matching; it is never shown as an answer.
-// The prompt is the one the pilot was calibrated on (lab/query_rewrite.js, prompt version rw1): change it and the confidence bands need recalibrating.
+// The prompt is the one the pilot was calibrated on (prompt version rw1, from the retired lab pilot): change it and the confidence bands need recalibrating.
 const Cache = require('./search_cache');
 
 const PROMPT_VERSION = 'rw1';

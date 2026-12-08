@@ -59,7 +59,7 @@ async function main() {
     }
     case 'describe': {
       const t = jobs.catalogue().tasks.find(x => x.id === pos[0]); if (!t) fail('Unknown task: ' + pos[0]); if (flags.json) return out(JSON.stringify(t, null, 1));
-      out(`${t.title}  (${t.id})\n${t.does}\nEffect: ${t.effect}${t.dry ? '   Dry run first: yes' : ''}${t.backup ? '   Backs up before a real run' : ''}${t.needs ? '   Needs --expect (the ' + t.needs + ' you saw)' : ''}${t.group ? '   Never runs with other "' + t.group + '" tasks' : ''}`);
+      out(`${t.title}  (${t.id})\n${t.does}\nEffect: ${t.effect}${t.dry ? '   Dry run first: yes' : ''}${t.backup ? '   Backs up first' + (t.backupAbove != null ? ' when it replaces more than ' + t.backupAbove + ' notes' : '') : ''}${t.needs ? '   Needs --expect (the ' + t.needs + ' you saw)' : ''}${t.group ? '   Never runs with other "' + t.group + '" tasks' : ''}`);
       t.params.forEach(d => out(`  --${d.name.padEnd(10)} ${d.type}${d.values ? ' (' + d.values.join('|') + ')' : ''}${d.default !== undefined ? '  default ' + d.default : ''}${d.required ? '  required' : ''}  ${d.label || ''}`)); return;
     }
     case 'run': {
@@ -91,6 +91,7 @@ async function main() {
       else if (name === 'prune') I.prune({ home: HOME, keep: parseInt(a[0], 10), go: a[1] === 'go' });
       else if (name === 'restore') I.restore({ ...base, name: a[0], go: a[1] === 'go' });
       else if (name === 'clean') I.clean({ home: HOME, go: a[0] === 'go' });
+      else if (name === 'note') out(a.join(' '));
       else if (name === 'ollama-start') await I.ollamaStart({});
       else fail('Unknown internal step ' + name); return;
     }

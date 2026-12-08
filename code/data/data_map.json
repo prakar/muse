@@ -151,14 +151,12 @@
     "muse_scratch.js",
     "nuggetizer.js",
     "private_scan.js",
-    "rebase_note_paths.js",
     "tagger.js",
     "wordplay.js"
    ],
    "U": [
     "created_repair.js",
-    "indexer.js",
-    "rebase_note_paths.js"
+    "indexer.js"
    ],
    "D": [
     "indexer.js"

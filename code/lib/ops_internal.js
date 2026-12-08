@@ -37,7 +37,7 @@ function backup({ home, dbPath, reason = 'manual', log = console.log, now = new 
   if (!fs.existsSync(dbPath)) { log('No database yet, so there is nothing to back up.'); return null; }
   const db = openRead(dbPath);
   try { db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`); } finally { db.close(); }
-  log(`Backed up ${path.basename(dbPath)} to ${path.basename(dest)} (${mb(size(dest))})`);
+  log(`Backed up ${path.basename(dbPath)} to ${path.basename(dest)} (${mb(size(dest))}). Kept until "Tidy old backups, logs and review files" removes it: the newest is always kept, older ones after 7 days.`);
   return path.basename(dest);
 }
 

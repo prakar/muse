@@ -1,16 +1,11 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
-const G = require('../packs/quiz/data/glossary.json'), H = require('../packs/quiz/data/heuristics.json'), { pickExamples } = require('../code/lab/glossary_examples');
+const G = require('../packs/quiz/data/glossary.json'), H = require('../packs/quiz/data/heuristics.json');
 
 test('the glossary covers every heuristic once, in the repo, with no examples in it', () => {
   assert.deepStrictEqual(G.rows.map((r) => r.id), H.rows.map((r) => r.id));
   G.rows.forEach((r) => { assert.ok(r.name && r.definition.length > 10, r.id + ' has a definition'); assert.ok(['draft', 'locked'].includes(r.status)); assert.ok(['found', 'pile', 'half', 'none'].includes(r.detects)); assert.strictEqual(r.example, undefined, 'examples stay out of the repo file'); });
   assert.ok(fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8').split('\n').includes('backtest/'), 'the examples file lives in a gitignored folder');
-});
-
-test('pickExamples prefers a confident sentence over a bare name and marks your own', () => {
-  const ex = pickExamples([{ h: 1, src: 'KK', text: 'Anaimudi', conf: 'H' }, { h: 1, src: 'P', text: 'Vespasian tariff leads to a land name', conf: 'H' }, { h: 2, src: 'KK', text: 'A long enough sentence about a ripple effect', conf: 'M' }]);
-  assert.strictEqual(ex[1].text, 'Vespasian tariff leads to a land name'); assert.strictEqual(ex[1].own, true); assert.strictEqual(ex[2].own, false);
 });
 
 test('GET /api/glossary returns every entry', async () => {

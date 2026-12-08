@@ -1,17 +1,11 @@
-# lab — judge & embeddings groundwork
+# lab — what is left
 
-Stage contract (nothing here writes to vault.db or the vault):
+The experiments that chose Muse's deterministic methods are finished and removed (their findings live in the project docs and the code they produced; the scripts are in git history). What stays here is still used:
 
-    nuggetize (any prompt_version) -> burrs table -> lab/data.js -> sim.js / metrics.js -> experiments
+- data.js           loads burrs from a database (`loadBurrs`, `loadDupes`); used by `npm run wordplay`
+- boiler.js         drops burrs that say nothing about the world; used by `npm run wordplay`
+- wordplay_scan.js  the wordplay scan behind `npm run wordplay`
+- long_notes.js     head-versus-tail extraction on the largest notes (calls the LLM; `--dry-run` first; see STATUS.md, Roadmap track A)
+- STATUS.md         code state and execution checklist
 
-Every lab script takes `--version nug-v6` (default) and `--db <path>` (a COPY made with
-`sqlite3 vault.db ".backup eval.db"`; never point at the live DB while nuggetize runs).
-Only `data.js` knows the burrs schema. Swapping nug-v5 -> v6 -> v7 changes one flag.
-
-- data.js    loadBurrs(db, version), loadDupes(db, ids), burr text for embedding
-- metrics.js AUC, precision@k, recall@k, bootstrap CI
-- sim.js     TF-IDF baseline + embedding backend interface + sha(text)+model disk cache
-             (unchanged claims are never re-embedded across versions)
-Outputs go to lab/out/<version>/ (gitignored).
-
-- long_notes.js  head-versus-tail extraction on the largest notes (calls the LLM; `--dry-run` first; see STATUS.md, Roadmap track A)
+`out/` is gitignored: `cmudict.dict` (pronunciation dictionary for `npm run wordplay`), `cache/pilot_embeddinggemma.jsonl` (vectors reused by `code/search_build.js`), `spend.jsonl` (LLM spend log), `nug-v6/` (measurements cited by the heuristic registry), `heuristics_table.md`.

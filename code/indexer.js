@@ -473,9 +473,11 @@ function assertVaultReadable() {
 
 // Copy of vault.db taken before the one destructive thing the indexer does: removing notes (and with them their facts and approved tags, which cost money or
 // time to rebuild). Adding and updating notes is not backed up: it is re-read from the vault. VACUUM INTO makes a consistent copy even while other Quarry
-// processes are using the database. Keeps the newest SNAPSHOT_KEEP.
+// processes are using the database. Keeps the newest SNAPSHOT_KEEP, and is taken only when more than SNAPSHOT_MIN notes go: a few removed notes are logged one by one (title, path, tags lost)
+// and the vault still has them, which costs less than a 170 MB copy.
 var SNAPSHOT_DIR  = path.join(QUARRY_HOME, 'backups');
-var SNAPSHOT_KEEP = 3;
+var SNAPSHOT_KEEP = 1;
+var SNAPSHOT_MIN  = 5;
 var snapshotTaken = false;
 function snapshotOnce(db, reason) {
   if (snapshotTaken || MODE_DRY || DB_PATH === ':memory:') return;
@@ -487,7 +489,7 @@ function snapshotOnce(db, reason) {
     db.exec("VACUUM INTO '" + dest.replace(/'/g, "''") + "'");
     var old = fs.readdirSync(SNAPSHOT_DIR).filter(function(n) { return /^vault-before-index-.*\.db$/.test(n); }).sort();
     old.slice(0, Math.max(0, old.length - SNAPSHOT_KEEP)).forEach(function(n) { fs.unlinkSync(path.join(SNAPSHOT_DIR, n)); });
-    log('info', 'Database snapshot taken', { file: dest, reason: reason, kept: Math.min(old.length, SNAPSHOT_KEEP) });
+    log('info', 'Database snapshot taken', { file: dest, mb: Math.round(fs.statSync(dest).size / 1048576), reason: reason, kept: Math.min(old.length, SNAPSHOT_KEEP), removedBy: 'the next snapshot, or the runtime tidy' });
   } catch (e) {
     log('error', 'Could not snapshot the database - refusing to write without one', { err: e.message });
     process.exit(3);
@@ -512,7 +514,8 @@ function pruneOrphans(db, currentPaths) {
     return;
   }
 
-  snapshotOnce(db, 'prune ' + orphans.length + ' note(s)');
+  if (orphans.length > SNAPSHOT_MIN) snapshotOnce(db, 'prune ' + orphans.length + ' note(s)');
+  else log('info', 'No snapshot: only a few notes are removed (each is logged below)', { count: orphans.length, snapshotAbove: SNAPSHOT_MIN });
   log('info', 'Pruning orphaned notes (removed from vault)', { count: orphans.length });
   var tagCount = db.prepare('SELECT COUNT(*) AS n FROM note_tags WHERE note_id = ?');
   var delTags = db.prepare('DELETE FROM note_tags WHERE note_id = ?');

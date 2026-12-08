@@ -31,8 +31,8 @@ test('no model is named in code outside the resolver’s pinned fallbacks, the p
   assert.deepEqual(bad, [], 'a model name is hard-coded here; let llm-model-resolver choose it');
 });
 
-test('only the lab bake-offs may pin a model, and only from a command-line flag', () => {
-  const ALLOWED = new Set(['lab/nug_bakeoff.js', 'lab/quiz_backtest.js']), pinned = [];
+test('no script may pin a model, and only from a command-line flag', () => {
+  const ALLOWED = new Set([]), pinned = [];
   FILES.forEach(f => { if (f.rel === 'lib/llm.js') return; const s = code(f.src);
     for (const m of s.matchAll(/callLLM\(/g)) { if (/\bmodel\s*:/.test(args(s, m.index + m[0].length))) { pinned.push(f.rel); break; } } });
   assert.deepEqual(pinned.filter(r => !ALLOWED.has(r)), [], 'passing model: to callLLM bypasses the resolver');

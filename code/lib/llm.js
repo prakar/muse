@@ -29,7 +29,7 @@
  *   retryBackoffMs   attempt N waits N * this, default 30000
  *   label            tag added to log lines (e.g. 'mindful-wc')
  *   profile          llm-model-resolver profile for THIS call: 'economy' (cheapest; the package default) or 'flagship' (newest, most capable). Default: the package's active profile.
- *   model            pins an exact model id and BYPASSES the resolver. Only lab bake-offs may do this (test/llm_routing.test.js); everything else leaves it out.
+ *   model            pins an exact model id and BYPASSES the resolver. No script may do this (test/llm_routing.test.js); leave it out.
  */
 
 const https = require('https');

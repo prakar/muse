@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "entrypoints": [
+    {
+      "path": "code/muse_ui/index.html",
+      "why": "the page the server hands to the browser"
+    },
+    {
+      "path": "code/muse_integrity.js",
+      "why": "muse integrity (shell command)"
+    },
+    {
+      "path": "code/muse_set_password.js",
+      "why": "set the Admin password (README)"
+    },
+    {
+      "path": "code/muse_map_check.js",
+      "why": "muse drift (shell command, pre-commit hook)"
+    },
+    {
+      "path": "code/muse_hash_password.js",
+      "why": "optional hardened login, documented in muse_access.js and muse_set_password.js"
+    },
+    {
+      "path": "code/pack_vocab_build.js",
+      "why": "regenerates the UI's pack_vocab.mjs; a test fails when it is stale"
+    }
+  ],
+  "scanJson": [
+    "packs/*/pack.json"
+  ],
+  "classes": [
+    {
+      "class": "live",
+      "globs": [
+        "code/muse_app.js",
+        "code/lib/**",
+        "code/muse_ui/**"
+      ],
+      "not": [
+        "code/muse_ui/**/*.png",
+        "code/muse_ui/**/*.ico",
+        "code/muse_ui/**/*.svg",
+        "code/lib/commands.js",
+        "code/lib/relations.js"
+      ]
+    },
+    {
+      "class": "asset",
+      "globs": [
+        "code/muse_ui/**/*.png",
+        "code/muse_ui/**/*.ico",
+        "code/muse_ui/**/*.svg"
+      ],
+      "reach": false
+    },
+    {
+      "class": "tool",
+      "globs": [
+        "code/*.js",
+        "packs/**/tools/*.js",
+        "code/lab/data.js",
+        "code/lab/boiler.js",
+        "code/lab/wordplay_scan.js"
+      ],
+      "not": [
+        "code/muse_app.js",
+        "code/created_repair.js"
+      ],
+      "why": "run from the command line or by Admin jobs"
+    },
+    {
+      "class": "lab",
+      "globs": [
+        "code/created_repair.js",
+        "code/lib/commands.js",
+        "code/lib/relations.js"
+      ],
+      "why": "nothing live uses these (one-off repair; command list whose Help page was removed; relations helper only tests call): delete or reconnect",
+      "expires": "2026-12-31"
+    },
+    {
+      "class": "lab",
+      "globs": [
+        "code/lab/long_notes.js"
+      ],
+      "why": "head-versus-tail extraction trial, roadmap track A",
+      "expires": "2027-03-31"
+    },
+    {
+      "class": "test",
+      "globs": [
+        "test/**"
+      ]
+    },
+    {
+      "class": "doc",
+      "globs": [
+        "*.md",
+        "LICENSE",
+        "code/lab/*.md"
+      ]
+    },
+    {
+      "class": "config",
+      "globs": [
+        "package.json",
+        "package-lock.json",
+        "mise.toml",
+        ".gitignore",
+        "muse.example.yaml",
+        "inventory.json"
+      ]
+    },
+    {
+      "class": "data",
+      "globs": [
+        "packs/**/*.json",
+        "code/data/*.json",
+        "code/muse_view.html"
+      ]
+    }
+  ],
+  "runtime": {
+    "skip": [
+      "node_modules/**"
+    ],
+    "rules": [
+      {
+        "globs": [
+          "vault.db",
+          "vault.db-*",
+          "vault.db.lock/**",
+          "muse-cache.db",
+          "muse-cache.db-*"
+        ],
+        "why": "the database and its search cache",
+        "keep": true
+      },
+      {
+        "globs": [
+          "vault.db.bak-*"
+        ],
+        "why": "safety copy of the database made before a migration or a replacing step (160+ MB each)",
+        "keepNewest": 1,
+        "maxAgeDays": 7
+      },
+      {
+        "globs": [
+          "backups/*.db"
+        ],
+        "why": "index snapshots (the indexer prunes its own as well)",
+        "keepNewest": 1,
+        "maxAgeDays": 7
+      },
+      {
+        "globs": [
+          "vault.db.interrupted-*",
+          "vault.db-journal.*",
+          "*.journal",
+          "*.stale-*"
+        ],
+        "why": "left by an interrupted run",
+        "scratch": true
+      },
+      {
+        "globs": [
+          "muse-*.jsonl",
+          "muse-tray.json"
+        ],
+        "why": "your stars, judgements, collection and history",
+        "keep": true
+      },
+      {
+        "globs": [
+          "search-vectors-*"
+        ],
+        "why": "the search index",
+        "keep": true
+      },
+      {
+        "globs": [
+          "muse.yaml",
+          ".quarry.zshrc.local",
+          "dev.sh",
+          ".env*"
+        ],
+        "why": "this machine's setup",
+        "keep": true
+      },
+      {
+        "globs": [
+          "logs/jobs/**",
+          "logs/reports/**"
+        ],
+        "why": "Admin job logs (the job runner prunes its own) and reports",
+        "keep": true
+      },
+      {
+        "globs": [
+          "code/lab/out/**"
+        ],
+        "why": "cmudict, the search vector cache, the spend log and cited measurements",
+        "keep": true
+      },
+      {
+        "globs": [
+          "backtest/**"
+        ],
+        "why": "your quiz data and the glossary examples the server reads",
+        "keep": true
+      },
+      {
+        "globs": [
+          "dedupe-*.csv",
+          "private-candidates*.csv"
+        ],
+        "why": "one-off review output (the private list holds masked secrets): review, then let it go",
+        "maxAgeDays": 90
+      },
+      {
+        "globs": [
+          "*.log"
+        ],
+        "why": "logs of runs",
+        "maxAgeDays": 30
+      },
+      {
+        "globs": [
+          "**/.DS_Store"
+        ],
+        "why": "macOS folder metadata",
+        "scratch": true
+      }
+    ]
+  }
+}

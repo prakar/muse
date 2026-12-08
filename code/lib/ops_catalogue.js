@@ -16,6 +16,10 @@ const AREAS = [['status', 'Status and checks'], ['ingest', 'Bring the vault in']
 const PROVIDERS = ['gemini', 'claude', 'grok', 'openrouter'];
 
 const bad = m => { const e = new Error(m); e.userError = true; return e; };
+// The runtime files the policy in inventory.json would delete now (counted again at run time, so the typed count is checked against a fresh list).
+const runtimeTrim = (ctx) => { try { return require('../inventory').run({ root: ctx.home }).rt.candidates; } catch (e) { throw bad(e.message); } };
+// A step that replaces finished facts copies the whole database first only when it replaces more than this many notes: for a handful, the copy (170 MB) costs more than the loss.
+const BACKUP_ABOVE = 25;
 const script = (label, file, args = []) => ({ label, script: file, args });
 // The registry builder belongs to the active pack (pack.json files.heuristicsBuild); a pack without one has no registry to build.
 const heuristicsStep = go => { const f = require('./pack').current().files.heuristicsBuild; return f ? script(go ? 'Rebuild the registry' : 'Check the registry', path.relative(path.join(ROOT, 'code'), f), go ? [] : ['--check']) : { label: 'No registry', cmd: process.execPath, args: ['-e', "console.log('This pack has no heuristic registry.')"] }; };
@@ -60,9 +64,11 @@ const TASKS = [
     build: () => [script('Drift check', 'muse_map_check.js')] },
   { id: 'check', area: 'dev', title: 'Full test run', does: 'The drift check and every test. About 16 seconds; the log shows any failure.', effect: 'read-only', group: 'dev', params: [],
     build: () => [script('Drift check', 'muse_map_check.js'), { label: 'Tests', script: null, args: ['--no-warnings', '--test', ...fs.readdirSync(path.join(ROOT, 'test')).filter(f => /\.test\.js$/.test(f)).map(f => path.join('test', f))] }] },
+  { id: 'audit', area: 'dev', title: 'Audit the files', does: 'Every file in the project is claimed by one class and every live file is reached from an entry point; every git-ignored runtime file is named by a rule. Changes nothing. Needs a git checkout, so it is for the development machine.', effect: 'read-only', group: 'dev', params: [],
+    build: () => [script('File audit', 'inventory.js', ['--check'])] },
   { id: 'vault-sync', area: 'ingest', title: 'Copy the vault in', does: 'Mirror the real vault into the copy Muse indexes (no .git, no .obsidian). Notes deleted from the vault disappear from the copy.', effect: 'writes files', group: 'db', params: [], dry: true,
     build: (p, go, ctx) => { const v = vaultPaths(ctx.env); return [...(go && !fs.existsSync(v.dst) ? [{ label: 'Make the copy folder', cmd: 'mkdir', args: ['-p', v.dst] }] : []), ...(go ? [] : [internal('What would be copied', 'vault-diff', [v.src, v.dst])]), { label: go ? 'Copy the vault' : 'Copy the vault (dry run)', cmd: 'rsync', args: ['-a', '--delete', '--exclude', '.git', '--exclude', '.obsidian', ...(go ? [] : ['-n', '-i']), v.src + '/', v.dst + '/'] }]; } },
-  { id: 'reprocess-edited', area: 'prep', title: 'Re-process edited notes (paid)', does: 'Notes you changed after their facts were extracted: send just those to the model again and replace their facts. Unchanged notes are never touched. The check shows the count and cost; a real run needs the count typed back. A note\'s facts get new ids, so a star on one of them is lost. Afterwards run Flag duplicate facts, Find wordplay and Rebuild search.', effect: 'spends money', group: 'db', dry: true, backup: true, needs: 'count',
+  { id: 'reprocess-edited', area: 'prep', title: 'Re-process edited notes (paid)', does: 'Notes you changed after their facts were extracted: send just those to the model again and replace their facts. Unchanged notes are never touched. The check shows the count and cost; a real run needs the count typed back. A note\'s facts get new ids, so a star on one of them is lost. Afterwards run Flag duplicate facts, Find wordplay and Rebuild search.', effect: 'spends money', group: 'db', dry: true, backup: true, backupAbove: BACKUP_ABOVE, backupNote: 'A real run copies the database first only when it replaces more than ' + BACKUP_ABOVE + ' notes. For a handful, no copy is made and the job report says so.', needs: 'count',
     params: [P('provider', 'enum', 'Model provider', { values: PROVIDERS, default: 'gemini', help: 'Use the provider the facts were first extracted with: a note counts as edited when its current text has no saved answer for this provider.' }), P('ceiling', 'number', 'Spending ceiling, USD', { min: 0.01, max: 100 })],
     build: (p, go) => {
       const opts = ['--edited', '--provider', p.provider, ...(p.ceiling ? ['--ceiling', String(p.ceiling)] : [])];
@@ -80,7 +86,7 @@ const TASKS = [
     build: p => [script('Find', 'find_notes.js', [p.pattern, '--limit', String(p.limit), ...(p.minWords ? ['--min-words', String(p.minWords)] : [])])] },
   { id: 'migrate', area: 'prep', title: 'Create or update the database', does: 'Make the database if there is none (the tables Muse starts from), then apply every pending migration. Safe to repeat: nothing is ever dropped. The check shows what would be applied.', effect: 'writes DB', group: 'db', dry: true, safe: 'each migration that rewrites a table takes its own copy first (backupFirst); the rest only add columns', params: [],
     build: (p, go) => [script(go ? 'Create or update the database' : 'Check what would change', 'migrate.js', [go ? '--run' : '--status'])] },
-  { id: 'nuggetize', area: 'prep', title: 'Extract facts (paid)', does: 'Send pending notes to the model and keep the verified facts. The dry run shows how many notes and the estimated cost; a real run needs that count typed back.', effect: 'spends money', group: 'db', dry: true, backup: p => p.mode === 'note' || p.mode === 'redo', backupNote: 'Only the modes that re-run finished notes (note, redo) back up first, because they replace those notes\' facts. The other modes only fill notes that have none.', safe: 'the other modes only fill notes that have no facts yet', needs: 'count',
+  { id: 'nuggetize', area: 'prep', title: 'Extract facts (paid)', does: 'Send pending notes to the model and keep the verified facts. The dry run shows how many notes and the estimated cost; a real run needs that count typed back.', effect: 'spends money', group: 'db', dry: true, backup: p => p.mode === 'redo', backupAbove: BACKUP_ABOVE, backupNote: 'Only redo (which re-runs finished notes) can copy the database first, and only when it covers more than ' + BACKUP_ABOVE + ' notes. The other modes, one note included, only fill notes that have no facts.', safe: 'the other modes, one note included, only fill notes that have no facts yet', needs: 'count',
     params: [P('mode', 'enum', 'Which notes', { values: ['limit', 'short', 'all', 'note', 'redo', 'review-list'], default: 'limit', help: 'limit = the N shortest pending; short = every pending note under the short-note cut; all = every pending note; note = one note; redo = re-verify from cache; review-list = write a CSV' }),
       P('limit', 'int', 'How many (mode limit)', { min: 1, max: 5000, default: 20 }), P('note', 'int', 'Note id (mode note)', { min: 1 }), P('provider', 'enum', 'Model provider', { values: PROVIDERS, default: 'gemini' }),
       P('ceiling', 'number', 'Spending ceiling, USD', { min: 0.01, max: 100 }), P('minWords', 'int', 'Only notes with at least this many words', { min: 0, max: 5000 }),
@@ -131,6 +137,9 @@ const TASKS = [
     params: [P('keep', 'int', 'Keep the newest', { min: 1, max: 100, default: 5 })],
     build: (p, go) => [internal(go ? 'Delete old backups' : 'Old backups (dry run)', 'prune', [String(p.keep), go ? 'go' : 'dry'])],
     expectValue: (p, ctx) => Math.max(0, I.listBackups(ctx.home).length - p.keep) },
+  { id: 'tidy-runtime', area: 'safety', title: 'Tidy old backups, logs and review files', does: 'Delete runtime files past the policy in inventory.json: keeps the newest database backup and removes older ones after 7 days, plus old logs and review files. The dry run lists each file and the space freed. Deleted files cannot be restored.', effect: 'writes files', group: 'db', dry: true, needs: 'count', params: [],
+    build: (p, go, ctx) => [script(go ? 'Tidy runtime files' : 'Runtime files (dry run)', 'inventory.js', ['--trim', '--only', 'runtime', ...(go ? ['--go', '--expect', String(runtimeTrim(ctx).length)] : [])])],
+    expectValue: (p, ctx) => runtimeTrim(ctx).length },
   { id: 'restore', area: 'safety', title: 'Restore a backup', does: 'Replace vault.db with a backup. The current database is backed up first, so this can be undone. Restart Muse afterwards.', effect: 'writes DB', group: 'db', dry: true, needs: 'name',
     params: [P('name', 'text', 'Backup name', { required: true, max: 80, pattern: I.BACKUP_RE })],
     build: (p, go) => [internal(go ? 'Restore' : 'Restore (dry run)', 'restore', [p.name, go ? 'go' : 'dry'])],
@@ -143,7 +152,7 @@ const TASK = new Map(TASKS.map(t => [t.id, t]));
 function byId(id) { return TASK.get(id); }
 
 // What the front doors may show: no functions.
-const describe = t => ({ id: t.id, area: t.area, title: t.title, does: t.does, effect: t.effect, group: t.group, dry: !!t.dry, backup: !!t.backup, backupNote: t.backupNote || null, safe: t.safe || null, needs: t.needs || null, params: t.params.map(({ pattern, ...d }) => d) });
+const describe = t => ({ id: t.id, area: t.area, title: t.title, does: t.does, effect: t.effect, group: t.group, dry: !!t.dry, backup: !!t.backup, backupAbove: t.backupAbove == null ? null : t.backupAbove, backupNote: t.backupNote || null, safe: t.safe || null, needs: t.needs || null, params: t.params.map(({ pattern, ...d }) => d) });
 // The order a person works in, for the two situations Admin serves. The server owns this, so the page, the CLI and any bot calling the API all see the same order; a front
 // door only draws it. A step is { task, why } or { note, ... } for something done outside Admin. A group with `ordered` is numbered 1, 2, 3. A task may appear in more than
 // one place. Every task that is not shown elsewhere on the page must appear in the Ongoing view (test/muse_ops.test.js checks), so a new task cannot vanish from Admin.
@@ -173,7 +182,7 @@ const FLOWS = {
         { note: 'restart', title: 'Restart Muse', why: 'Muse loads its facts when it starts, so new ones appear after a restart: run `muse restart`. This page tells you when it is behind the database.' }] },
       { id: 'sometimes', title: 'Now and then', hint: 'Useful, but not part of every round.', tasks: ['backup', 'find-notes', 'private-scan', 'ollama-start'] },
       { id: 'update', title: 'After an update', hint: 'When you have deployed new code.', tasks: ['migrate', 'search-build', 'heuristics'] },
-      { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['backups-prune', 'restore', 'clean-leftovers', 'check'] },
+      { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['backups-prune', 'tidy-runtime', 'restore', 'clean-leftovers', 'check', 'audit'] },
       { id: 'pieces', title: 'Individual steps', hint: 'The parts of the routine, one at a time, for options such as redo or a single note.', collapsed: true, tasks: ['vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay'] }]
   }
 };
@@ -198,8 +207,13 @@ function plan(id, rawParams = {}, { go = false, expect = null, ctx }) {
     if (want === 0) throw bad('Nothing to do: the count is 0.');
     if (want !== null && String(expect) !== String(want)) throw bad(`Confirmation needed: this affects ${want}. Pass the number or name you saw (--expect ${want}) to go ahead. It may have changed since you looked.`);
   }
-  const wantsBackup = typeof t.backup === 'function' ? !!t.backup(p) : !!t.backup;   // always, never, or only when this run replaces something that cannot be rebuilt
-  const pre = wantsBackup && t.dry && go ? [internal('Back up first', 'backup', ['before-' + t.id])] : [];
+  let wantsBackup = typeof t.backup === 'function' ? !!t.backup(p) : !!t.backup, small = null;   // always, never, or only when this run replaces something that cannot be rebuilt
+  if (wantsBackup && t.backupAbove != null && t.expectValue) {   // ...and only when enough is replaced to be worth a full copy; if the count cannot be read, back up
+    let n = Infinity; try { n = t.expectValue(p, ctx); } catch (e) { /* unknown: be safe */ }
+    if (typeof n === 'number' && n <= t.backupAbove) { wantsBackup = false; small = n; }
+  }
+  const pre = wantsBackup && t.dry && go ? [internal('Back up first', 'backup', ['before-' + t.id])]
+    : small !== null && t.dry && go ? [internal('No backup needed', 'note', ['Only ' + small + ' note(s) are replaced (a copy is made above ' + t.backupAbove + '), so no database copy was made.'])] : [];
   return { task: t.id, params: p, go: !!go, dry: !!t.dry && !go, effect: t.effect, group: t.group, steps: [...pre, ...t.build(p, !!go, ctx)] };
 }
 

@@ -20,7 +20,9 @@
     "datamap:check": "node --no-warnings code/data_map.js --check",
     "test": "node --no-warnings --test test/*.test.js",
     "pack:new": "node --no-warnings code/pack_new.js",
-    "pack:check": "node --no-warnings code/pack_check.js"
+    "pack:check": "node --no-warnings code/pack_check.js",
+    "inventory": "node --no-warnings code/inventory.js",
+    "inventory:check": "node --no-warnings code/inventory.js --check"
   },
   "license": "MIT",
   "type": "commonjs",

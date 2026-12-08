@@ -511,7 +511,7 @@ function runMigrations(db) {
     log('Applying ' + m.id, { desc: m.desc });
     if (m.backupFirst && !CREATED_NEW) {          // a database made a moment ago has nothing to back up. Outside the transaction: VACUUM INTO cannot run inside one
       const bak = DB_PATH + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-') + '-pre-' + m.id;
-      try { db.exec("VACUUM INTO '" + bak.replace(/'/g, "''") + "'"); log('  backup: ' + bak); }
+      try { db.exec("VACUUM INTO '" + bak.replace(/'/g, "''") + "'"); log('  backup: ' + bak + ' (' + (fs.statSync(bak).size / 1048576).toFixed(0) + ' MB; the tidy task removes it once it is older than 7 days)'); }
       catch (e) { console.error('\nCould not back up the database before ' + m.id + ': ' + e.message + '\nNothing was changed. Run on a disk that supports SQLite writes.'); process.exit(1); }
     }
     if (m.foreignKeysOff) db.exec('PRAGMA foreign_keys = OFF');   // a no-op inside a transaction, so it is set here
