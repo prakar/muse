@@ -239,6 +239,20 @@
         ],
         "why": "macOS folder metadata",
         "scratch": true
+      },
+      {
+        "globs": [
+          ".claude/**"
+        ],
+        "why": "local settings of the coding assistant on this machine",
+        "keep": true
+      },
+      {
+        "globs": [
+          "old-logs/**"
+        ],
+        "why": "logs left by retired steps (the old tagger): nothing reads them",
+        "maxAgeDays": 30
       }
     ]
   }

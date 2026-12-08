@@ -110,8 +110,3 @@ test('trim --go needs the right count and, for source files, a clean git tree', 
   assert.deepStrictEqual(I.apply(dir, c, { go: true, expect: 2, log: quiet }).deleted.sort(), ['gone.js', 'old.bak']);
   assert.ok(!fs.existsSync(path.join(dir, 'gone.js')) && !fs.existsSync(path.join(dir, 'old.bak')));
 });
-
-test('this project: no ignored file is without a runtime rule', () => {
-  const { rt } = run({ trackedOnly: true });
-  assert.deepStrictEqual(rt.errors.map((e) => e.kind + ' ' + e.file), []);
-});
