@@ -1,3 +1,8 @@
+---
+name: Muse
+purpose: Reads a folder of markdown notes (an Obsidian vault) without editing it, breaks each note into small cited statements, and surfaces connections between them to help write quizzes. Formerly called Quarry; the folder and some settings still use that name.
+status: live
+---
 # Muse (Quarry)
 
 Muse sits on top of a folder of markdown notes (an Obsidian vault, a research folder, case files). It never edits your notes. It reads them once, breaks each into small, cited statements, tags each statement with the names, dates, places and numbers it mentions, and keeps all of that in a local SQLite file. Then you can search the statements, pull ones from different notes into a working pile, see where they meet, and write down in your own words how they connect. Muse never writes the conclusion for you.
