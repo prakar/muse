@@ -50,6 +50,15 @@ test('a missing vault folder, and notes that are not under it, warn', () => {
   fs.mkdirSync(path.join(vault, 'a')); fs.writeFileSync(path.join(vault, 'a', 'x.md'), 'hi');
   assert.equal(I.check({ dbPath: p, vaultRoots: [vault] }).level, 'ok');
 });
+test('a missing pronunciation dictionary warns, says what a wordplay run would drop, and clears when the file is there', () => {
+  const dir = tmp(), p = goodDb(dir), dict = path.join(dir, 'cmudict.dict');
+  edit(p, "INSERT INTO vault_notes (rel_path, title, word_count, indexed_at) VALUES ('a/x.md','x',3,'2026-01-01'); INSERT INTO wordplay_edges (kind, a_name, grade, detector_version) VALUES ('rhyme','a','C','t'), ('sounds-like','b','C','t'), ('anagram-pair','c','A','t')");
+  const w = I.check({ dbPath: p, cmudictPath: dict }).findings.find(x => x.id === 'cmudict-missing');
+  assert.ok(w && w.level === 'warn'); assert.match(w.msg, /2 existing rhyme and sound-alike edges/);
+  assert.ok(!ids(I.check({ dbPath: p })).includes('cmudict-missing'), 'a caller that does not pass the path is not warned');
+  fs.writeFileSync(dict, 'cat K AE1 T\n');
+  assert.ok(!ids(I.check({ dbPath: p, cmudictPath: dict })).includes('cmudict-missing'));
+});
 test('the check never writes: the file is byte-identical afterwards', () => {
   const p = goodDb(tmp()), before = fs.readFileSync(p); I.check({ dbPath: p, deep: true });
   assert.ok(before.equals(fs.readFileSync(p)));

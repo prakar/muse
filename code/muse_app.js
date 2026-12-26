@@ -30,7 +30,7 @@ const t0 = Date.now();
 const VAULT_ROOTS = [process.env.MUSE_VAULT_ROOT || path.join(os.homedir(), 'md-vaults', 'knowledge'), process.env.VAULT_PATH];
 // Integrity check first (read-only). A fatal finding means the database does not match this code, so serving it would give wrong answers or crash: Muse then starts
 // Admin-only on an empty in-memory model, with the findings and their fixes shown in Admin. (No crash loop under systemd; Admin stays reachable as the recovery tool.)
-const INTEGRITY = require('./lib/integrity').check({ dbPath: DB, vaultRoots: VAULT_ROOTS });
+const INTEGRITY = require('./lib/integrity').check({ dbPath: DB, vaultRoots: VAULT_ROOTS, cmudictPath: require('./lib/phonetics').cmudictPath(process.env) });
 const SETUP_MODE = INTEGRITY.state === 'setup', DEGRADED = INTEGRITY.level === 'fatal' && !SETUP_MODE;
 const db = SETUP_MODE || DEGRADED ? require('./migrate').buildFresh(new DatabaseSync(':memory:')) : new DatabaseSync(DB, { readOnly: true });
 if (DEGRADED) { console.log('DEGRADED MODE: the database does not match this code. Muse is running Admin-only on an empty model.'); for (const l of require('./lib/integrity').lines(INTEGRITY)) console.log('  ' + l); }

@@ -4,7 +4,7 @@ const path = require('path'), os = require('os');
 const I = require('./lib/integrity');
 const HOME = process.env.QUARRY_HOME || path.join(__dirname, '..'), DB = process.env.QUARRY_DB || path.join(HOME, 'vault.db');
 const roots = [process.env.MUSE_VAULT_ROOT || path.join(os.homedir(), 'md-vaults', 'knowledge'), process.env.VAULT_PATH];
-const r = I.check({ dbPath: DB, vaultRoots: roots, deep: true });
+const r = I.check({ dbPath: DB, vaultRoots: roots, deep: true, cmudictPath: require('./lib/phonetics').cmudictPath(process.env) });
 if (process.argv.includes('--json')) console.log(JSON.stringify(r)); else {
   console.log('Integrity check of ' + DB + ' (' + r.ms + ' ms): ' + (r.state === 'setup' ? 'NO DATABASE YET' : r.level.toUpperCase()));
   for (const l of I.lines(r)) console.log(l);

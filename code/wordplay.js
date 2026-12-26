@@ -46,7 +46,7 @@ if (require.main === module) {
   const a = process.argv.slice(2), flag = f => a.includes(f), arg = (n, d) => { const i = a.indexOf('--' + n); return i >= 0 ? a[i + 1] : d; };
   const dbPath = process.env.QUARRY_DB || path.join(process.env.QUARRY_HOME || path.join(__dirname, '..'), 'vault.db'), db = new DatabaseSync(dbPath);
   if (flag('--undo')) { needTables(db, ['wordplay_edges']); db.exec('DELETE FROM wordplay_edges'); console.log('UNDONE wordplay_edges cleared'); process.exit(0); }
-  const dictPath = arg('cmudict', process.env.CMUDICT || path.join(__dirname, 'lab', 'out', 'cmudict.dict'));
+  const dictPath = arg('cmudict', PH.cmudictPath(process.env));
   const r = build(db, arg('version', D.DEFAULT_VERSION), dictPath);
   console.log((flag('--apply') ? 'APPLIED ' : 'report only · ') + r.rows.length + ' edges from ' + r.burrs + ' burrs' + (r.dict ? '' : ' · no pronunciation dictionary, rhymes and sound-alikes skipped (' + dictPath + ')'));
   const s = summary(r.rows); Object.keys(s).sort().forEach(k => console.log('  ' + k.padEnd(18) + ' A ' + String(s[k].A).padStart(5) + '  B ' + String(s[k].B).padStart(5) + '  C ' + String(s[k].C).padStart(5)));

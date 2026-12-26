@@ -67,4 +67,6 @@ function rhymePairs(dict, names, opts) {
   });
   return out.sort((x, y) => y.notes - x.notes);
 }
-module.exports = { parseDict, phones, rhymeKey, soundKey, homophones, rhymePairs, fold };
+// The one place that says where the pronunciation dictionary is: $CMUDICT, else code/lab/out/cmudict.dict (gitignored data, so it is NOT in a clone or a deploy).
+const cmudictPath = (env = process.env) => env.CMUDICT || require('node:path').join(__dirname, '..', 'lab', 'out', 'cmudict.dict');
+module.exports = { cmudictPath, parseDict, phones, rhymeKey, soundKey, homophones, rhymePairs, fold };

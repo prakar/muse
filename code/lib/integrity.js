@@ -80,6 +80,11 @@ function check(opts) {
         if (keys.length && miss / keys.length > 0.05) findings.push(f('notes-unreachable', 'warn', miss + ' of ' + keys.length + ' sampled notes are not found under ' + live.join(' or ') + '.', 'Wrong vault folder, or the vault copy is out of date: run "Copy the vault in" (muse ops run vault-sync).'));
       }
     }
+    // The pronunciation dictionary is gitignored data: a clone or a deploy does not carry it. Without it a wordplay run skips rhymes and sound-alikes and REPLACES the stored edges, so those would silently vanish.
+    if (opts.cmudictPath && notes > 0 && !fs.existsSync(opts.cmudictPath)) {
+      let n = 0; try { n = db.prepare("SELECT COUNT(*) AS n FROM wordplay_edges WHERE kind IN ('rhyme','homophone','sounds-like')").get().n; } catch (e) { /* no table */ }
+      findings.push(f('cmudict-missing', 'warn', 'The pronunciation dictionary is not at ' + opts.cmudictPath + '. Rhymes and sound-alikes are skipped' + (n ? ', and the next wordplay run would drop the ' + n + ' existing rhyme and sound-alike edges.' : '.'), 'Copy cmudict.dict there from the machine that has it (it is not in git), or set CMUDICT.'));
+    }
   } finally { try { db.close(); } catch (e) { /* ignore */ } }
   return done();
 }
