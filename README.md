@@ -25,7 +25,7 @@ cd muse
 npm install
 
 export QUARRY_HOME="$PWD"                 # where vault.db and logs live
-export VAULT_PATH="$HOME/path/to/notes"   # your notes folder (read only)
+export VAULT_PATH="$HOME/path/to/notes-copy"   # a copy of your notes (see below); optional: the default is ../quarry-data/knowledge
 export GEMINI_API_KEY=...                 # or another provider's key
 
 npm run migrate -- --run                  # create the database
@@ -35,7 +35,7 @@ npm run nuggetize -- --limit 20           # extract 20 notes (cents)
 npm run muse:app                          # then open http://localhost:3005
 ```
 
-**Muse reads a copy of your notes, not the notes themselves.** Point `VAULT_PATH` at a plain copy of the vault (no `.git`, no `.obsidian`), for example a folder next to the repo. Admin > "Copy the vault in" refreshes it from your real vault with `rsync --delete`, and "Bring Muse up to date" does that first. Muse refuses to run if `VAULT_PATH` is the vault itself, is inside it, or holds a `.git` folder. If the copy folder is missing, the copy task recreates it, but a dry run cannot.
+**Muse reads a copy of your notes, not the notes themselves.** It looks in `VAULT_PATH` if you set it, otherwise in a folder beside the repo, `../quarry-data/knowledge` (the startup line and the indexer's log say which, and why). Admin > "Copy the vault in" refreshes that copy from your real vault with `rsync --delete`, leaving out `.git` and `.obsidian`; "Bring Muse up to date" does it first. Muse refuses to index a folder that is your real vault (`MUSE_VAULT_SRC`, default `~/md-vaults/knowledge`) or inside it, and the copy task also refuses a target that holds a `.git` folder. A real copy run creates a missing copy folder; a dry run cannot.
 
 Run `npm run nuggetize -- --all` when you are happy with the trial. It is resumable. Everything else (the Admin page, tagging, wordplay, search index) is reachable from the app's Admin page or listed with `npm run ops -- list`.
 

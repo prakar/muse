@@ -69,6 +69,7 @@ function pickCandidates(db, a, root) {
 // A note that was empty and still is, is not edited either. Unreadable files are left out (the index step reports them). Uses the same provider as the extraction.
 function pickEdited(db, a, root) {
   if (!root) throw new Error('--edited needs the vault copy folder (VAULT_PATH).');
+  if (!require('fs').existsSync(root)) throw new Error('--edited needs the vault copy folder, and VAULT_PATH points at ' + root + ', which is not there. Run "Copy the vault in" first.');
   const rows = db.prepare("SELECT n.id,n.rel_path,n.title,n.source_url,n.word_count,s.status AS prev FROM vault_notes n JOIN nuggetize_status s ON s.note_id=n.id AND s.prompt_version=? " +
     "WHERE COALESCE(n.quarry_exclude,0)=0 AND s.status IN ('ok','empty','skipped_empty') AND n.file_mtime > s.at ORDER BY n.word_count ASC, n.id ASC").all(B.PROMPT_VERSION);
   const out = []; Object.defineProperty(out, 'skipped', { value: [], enumerable: false });   // out.skipped: notes whose file changed but are not re-processed, each with the reason

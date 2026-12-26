@@ -71,14 +71,35 @@ function locate(key, root, fsApi) {
   return null;
 }
 
-// The configured vault root. VAULT_PATH wins; the dev convention (a copy beside the quarry folder) is used only when it exists; otherwise an error,
-// because indexing, reading or writing against a guessed folder is how a vault gets emptied or a real vault gets touched.
-function vaultRoot(env, home) {
+// WHERE MUSE READS THE VAULT COPY (VAULT_PATH): the one place that decides. Every entry point (indexer, tagger, nuggetizer, find_notes, the Admin jobs, the service,
+// the integrity check) calls this; nothing else reads VAULT_PATH (test/vault_path_single_source.test.js enforces it).
+// Rule: an explicit VAULT_PATH wins; otherwise the copy is DERIVED, <quarry folder>/../quarry-data/knowledge, whether or not the folder exists yet (the copy task creates it).
+// Never the real vault: a result equal to or inside it is refused, whatever its source. The result says where it came from, and callers log that.
+const os = require('os');
+const realVault = env => path.resolve((env && env.MUSE_VAULT_SRC) || path.join((env && env.HOME) || os.homedir(), 'md-vaults', 'knowledge'));
+function assertNotRealVault(dir, env, source) {
+  const src = realVault(env), d = path.resolve(dir);
+  if (d === src || d.startsWith(src + path.sep)) throw Object.assign(new NotePathError('Refusing: VAULT_PATH (' + (source === 'default' ? 'the derived default' : 'set in the environment') + ') is the real vault or inside it: ' + d + '. Muse indexes a separate copy. If it came from the environment, look in ~/.zshrc, mise.toml and .env.', 'real-vault'), { path: d });
+  return d;
+}
+function vaultRootInfo(env, home) {
   env = env || process.env;
-  if (env.VAULT_PATH) return path.resolve(env.VAULT_PATH);
-  const base = home || env.QUARRY_HOME || '';
-  if (base) { const copy = path.resolve(base, '..', 'quarry-data', 'knowledge'); try { if (fs.statSync(copy).isDirectory()) return copy; } catch (e) { /* fall through */ } }
-  throw new NotePathError('VAULT_PATH is not set: it must point at the copy of the vault that Muse indexes.', 'no-root');
+  let p, source;
+  if (env.VAULT_PATH) { p = path.resolve(env.VAULT_PATH); source = 'env'; }
+  else {
+    const base = home || env.QUARRY_HOME || '';
+    if (!base) throw new NotePathError('VAULT_PATH is not set and there is no quarry folder to derive it from.', 'no-root');
+    p = path.resolve(base, '..', 'quarry-data', 'knowledge'); source = 'default';
+  }
+  assertNotRealVault(p, env, source);
+  let exists = false; try { exists = fs.statSync(p).isDirectory(); } catch (e) { /* not there yet */ }
+  return { path: p, source, exists };
+}
+const vaultRoot = (env, home) => vaultRootInfo(env, home).path;
+// One line for a log or a report: where Muse reads, and from what. Never throws.
+function describeVaultRoot(env, home) {
+  try { const v = vaultRootInfo(env, home); return { ...v, line: 'Vault copy: ' + v.path + ' (source: ' + v.source + (v.exists ? '' : '; folder not there yet: run "Copy the vault in"') + ')' }; }
+  catch (e) { return { path: (env && env.VAULT_PATH) || '', source: 'refused', exists: false, error: e.message, line: 'Vault copy REFUSED: ' + e.message }; }
 }
 
 // Names that are valid keys but would not survive on Windows (or in a tool that follows its rules). Reported, never refused.
@@ -126,4 +147,4 @@ function keyFromLegacy(stored, prefix) {
   return nfc(s.slice(pre.length + 1));
 }
 
-module.exports = { NotePathError, checkKey, isKey, toKey, toAbs, locate, vaultRoot, portabilityIssues, foldKey, findCollisions, commonDirPrefix, chooseLegacyPrefix, keyFromLegacy, isWindowsStyle };
+module.exports = { NotePathError, checkKey, isKey, toKey, toAbs, locate, vaultRoot, vaultRootInfo, describeVaultRoot, assertNotRealVault, realVault, portabilityIssues, foldKey, findCollisions, commonDirPrefix, chooseLegacyPrefix, keyFromLegacy, isWindowsStyle };

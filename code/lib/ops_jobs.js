@@ -9,9 +9,10 @@ const KEEP_JOBS = 60;
 const alive = pid => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 function createJobs({ home, dbPath, version, env: baseEnv = process.env, codeDir = path.join(__dirname, '..'), now = () => Date.now() }) {
-  // The dev convention (see dev.sh): Muse indexes a copy of the vault in ../quarry-data/knowledge. VAULT_PATH wins when set.
-  const env = Object.assign({}, baseEnv), copy = path.join(home, '..', 'quarry-data', 'knowledge');
-  if (!env.VAULT_PATH && fs.existsSync(copy)) env.VAULT_PATH = path.resolve(copy);
+  // VAULT_PATH for every task comes from the one resolver (note_path.vaultRootInfo): explicit, else derived beside the quarry folder even when the folder is missing,
+  // so "Copy the vault in" can create it. A refusal (the real vault) is left to the task that needs it to report.
+  const env = Object.assign({}, baseEnv);
+  try { env.VAULT_PATH = require('./note_path').vaultRootInfo(env, home).path; } catch (e) { /* reported by the task */ }
   const dir = path.join(home, 'logs', 'jobs'), ctx = { home, dbPath, version, env };
   const fileOf = (id, ext) => path.join(dir, id + ext);
   const validId = id => /^[\w-]{6,80}$/.test(String(id || ''));

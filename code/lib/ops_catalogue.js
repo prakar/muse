@@ -39,10 +39,10 @@ function parseParam(def, raw) {
 }
 
 const vaultPaths = env => {
-  const src = env.MUSE_VAULT_SRC || path.join(env.HOME || '', 'md-vaults', 'knowledge'), dst = env.VAULT_PATH || '';
+  const NP = require('./note_path'), src = NP.realVault(env), dst = env.VAULT_PATH || '';
   if (!dst) throw bad('VAULT_PATH is not set: it must point at the copy of the vault that Muse indexes.');
   if (!fs.existsSync(src)) throw bad('The vault source is not there: ' + src);
-  if (path.resolve(dst) === path.resolve(src) || path.resolve(dst).startsWith(path.resolve(src) + path.sep)) throw bad('Refusing: VAULT_PATH is the real vault or inside it. It must be a separate copy.');
+  try { NP.assertNotRealVault(dst, env, 'env'); } catch (e) { throw bad(e.message); }
   if (fs.existsSync(path.join(dst, '.git'))) throw bad('Refusing: ' + dst + ' contains .git. Muse indexes a copy with no git folder.');
   return { src, dst };
 };

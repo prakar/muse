@@ -50,14 +50,34 @@ test('locate: finds the file whether the disk holds the composed or the decompos
   assert.throws(() => N.locate('../x.md', dir), /"\.\."/);
 });
 
-test('vaultRoot: VAULT_PATH wins, the dev convention counts only if it exists, otherwise an error', () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-root-')), home = path.join(base, 'quarry'); fs.mkdirSync(home);
-  assert.strictEqual(N.vaultRoot({ VAULT_PATH: '/x/y/' }), '/x/y');
-  assert.throws(() => N.vaultRoot({}, home), /VAULT_PATH is not set/);
-  fs.mkdirSync(path.join(base, 'quarry-data', 'knowledge'), { recursive: true });
-  assert.strictEqual(N.vaultRoot({}, home), path.join(base, 'quarry-data', 'knowledge'));
-  assert.strictEqual(N.vaultRoot({ QUARRY_HOME: home }), path.join(base, 'quarry-data', 'knowledge'));
-  assert.throws(() => N.vaultRoot({}), /VAULT_PATH is not set/);
+test('vaultRoot: an explicit VAULT_PATH wins; otherwise the copy is derived beside the quarry folder, whether or not it exists yet; with nothing to derive from, an error', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-root-')), home = path.join(base, 'quarry'), copy = path.join(base, 'quarry-data', 'knowledge'); fs.mkdirSync(home);
+  const env = { HOME: path.join(base, 'h') };
+  assert.strictEqual(N.vaultRoot({ ...env, VAULT_PATH: '/x/y/' }), '/x/y');
+  const d = N.vaultRootInfo(env, home);
+  assert.deepStrictEqual([d.path, d.source, d.exists], [copy, 'default', false], 'derived even though the folder is not there yet, so the copy task can create it');
+  fs.mkdirSync(copy, { recursive: true });
+  assert.strictEqual(N.vaultRootInfo({ ...env, QUARRY_HOME: home }).exists, true);
+  assert.strictEqual(N.vaultRootInfo({ ...env, VAULT_PATH: '/x/y' }).source, 'env');
+  assert.throws(() => N.vaultRoot(env), /VAULT_PATH is not set/);
+});
+
+test('vaultRoot refuses the real vault, from any source, and says where it came from; MUSE_VAULT_SRC moves the real vault', () => {
+  const env = { HOME: '/home/me' };
+  assert.throws(() => N.vaultRoot({ ...env, VAULT_PATH: '/home/me/md-vaults/knowledge' }), e => e.code === 'real-vault' && /real vault/.test(e.message) && /environment/.test(e.message));
+  assert.throws(() => N.vaultRoot({ ...env, VAULT_PATH: '/home/me/md-vaults/knowledge/2026' }), e => e.code === 'real-vault', 'inside it counts too');
+  assert.throws(() => N.vaultRoot({ ...env, VAULT_PATH: '/home/me/md-vaults/knowledge/../knowledge/' }), e => e.code === 'real-vault', 'an unnormalised form is still the real vault');
+  assert.doesNotThrow(() => N.vaultRoot({ ...env, VAULT_PATH: '/home/me/md-vaults/knowledge-copy' }), 'a sibling with the same prefix is not inside it');
+  assert.throws(() => N.vaultRoot({ HOME: '/h', MUSE_VAULT_SRC: '/data/real', VAULT_PATH: '/data/real/x' }), e => e.code === 'real-vault');
+  assert.throws(() => N.vaultRoot({ HOME: '/home/me' }, '/home/me/md-vaults/knowledge/quarry'), e => e.code === 'real-vault' && /derived default/.test(e.message), 'a derived default that lands in the real vault is refused too');
+});
+
+test('describeVaultRoot gives one line for a log, and never throws', () => {
+  const ok = N.describeVaultRoot({ HOME: '/h', VAULT_PATH: '/data/copy' });
+  assert.match(ok.line, /^Vault copy: \/data\/copy \(source: env; folder not there yet/);
+  const bad = N.describeVaultRoot({ HOME: '/h', VAULT_PATH: '/h/md-vaults/knowledge' });
+  assert.equal(bad.source, 'refused'); assert.match(bad.line, /^Vault copy REFUSED: /);
+  assert.doesNotThrow(() => N.describeVaultRoot({}));
 });
 
 test('portabilityIssues and findCollisions: reported, not refused', () => {

@@ -28,9 +28,14 @@ const { openDatabase } = require('./lib/db');   // sets a busy timeout - see lib
 // ---------------------------------------------------------------------------
 // CONFIG
 // ---------------------------------------------------------------------------
-const VAULT_PATH = (function () {            // VAULT_PATH, else the dev convention when it exists, else the old default
-  try { return Paths.vaultRoot(process.env, QUARRY_HOME); } catch (e) { return path.join(process.env.HOME, 'vault'); }
+const VAULT = (function () {                 // the one resolver: explicit VAULT_PATH, else the derived copy folder; never the real vault
+  try { return Paths.vaultRootInfo(process.env, QUARRY_HOME); }
+  catch (e) {
+    if (e.code === 'real-vault') return { path: e.path, source: 'refused', refusal: e.message };
+    return { path: path.join(process.env.HOME, 'vault'), source: 'fallback' };   // no folder to derive from: the old default, which the readable check below will refuse
+  }
 })();
+const VAULT_PATH = VAULT.path;
 
 const DB_PATH = process.env.QUARRY_DB
   || path.join(QUARRY_HOME, 'vault.db');
@@ -464,6 +469,7 @@ function writeNoteTags(db, noteId, tags) {
 // used to walk as ZERO files - and --diff then treated every note in the database as deleted.
 function assertVaultReadable() {
   var st;
+  if (VAULT.refusal) { log('error', VAULT.refusal + ' (nothing was changed)', { vaultPath: VAULT_PATH }); process.exit(3); }
   try { st = fs.statSync(VAULT_PATH); } catch (e) { st = null; }
   if (!st || !st.isDirectory()) {
     log('error', 'Vault path is not a readable directory - refusing to index (nothing was changed)', { vaultPath: VAULT_PATH });
@@ -641,7 +647,7 @@ async function main() {
   if (SINGLE_FILE) {
     files = [path.resolve(SINGLE_FILE)];
   } else {
-    log('info', 'Walking vault', { vaultPath: VAULT_PATH });
+    log('info', 'Walking vault', { vaultPath: VAULT_PATH, source: VAULT.source });
     files = walkVault(VAULT_PATH);
     log('info', 'Vault walk complete', { totalFiles: files.length });
     reportPortability(files);
