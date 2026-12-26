@@ -190,7 +190,8 @@
     "quarry_exclude INTEGER DEFAULT 0",
     "video_links TEXT",
     "video_transcripts TEXT",
-    "retagged_at TEXT"
+    "retagged_at TEXT",
+    "exclude_source TEXT"
    ],
    "foreignKeys": [],
    "indexes": [

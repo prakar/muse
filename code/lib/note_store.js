@@ -1,6 +1,6 @@
 'use strict';
 // Reads one note for the Muse app: the metadata from vault.db, the text from the markdown file on disk.
-// Only notes the model itself uses are served (quarry_exclude = private notes are never shown), and paths come from the database, never from the request.
+// Only notes the model itself uses are served (quarry_exclude: notes excluded with the muse-exclude tag are never shown), and paths come from the database, never from the request.
 // A note is stored by its KEY (rel_path, the path inside the vault); the file is found by joining the key to a configured vault root (lib/note_path.js),
 // so the same database works whichever machine, folder or copy of the vault it is used with.
 const fs = require('fs');

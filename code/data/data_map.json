@@ -96,8 +96,6 @@
     "nuggetizer.js"
    ],
    "R": [
-    "lib/muse_admin.js",
-    "lib/ops_internal.js",
     "nuggetizer.js"
    ],
    "U": [],
@@ -143,6 +141,7 @@
     "dedupe.js",
     "find_notes.js",
     "indexer.js",
+    "lib/exclude_tag.js",
     "lib/muse_admin.js",
     "lib/muse_model.js",
     "lib/note_store.js",
@@ -156,7 +155,8 @@
    ],
    "U": [
     "created_repair.js",
-    "indexer.js"
+    "indexer.js",
+    "lib/exclude_tag.js"
    ],
    "D": [
     "indexer.js"

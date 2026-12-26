@@ -61,8 +61,8 @@ test('ops plan: re-processing edited notes is its own paid task: check first, co
   for (const id of ['refresh', 'refresh-process', 'nuggetize']) assert.ok(!Cat.plan(id, id === 'nuggetize' ? { mode: 'all' } : {}, { ctx: c }).steps.some(s => s.args && s.args.includes('--edited') && !s.args.includes('--dry-run') && s.script === 'nuggetizer.js'), id + ' never re-processes edited notes by itself');
 });
 test('ops plan: a paid run needs the count the person saw, and is refused if the count has changed', () => {
-  const f = fixture(), c = ctxOf(f);   // 5 notes, 2 done: 3 pending
-  assert.strictEqual(I.pendingNotes(f.dbPath, f.version), 3);   // notes minus done; the run itself skips the excluded note and, by default, long ones
+  const f = fixture(), c = ctxOf(f);   // 5 notes, 2 done, 1 excluded: 2 ready
+  assert.strictEqual(I.pendingNotes(f.dbPath, f.version), 2);   // ONE rule: the header, the status line and the number to confirm are the picker's own count (it skips the excluded note); this used to be notes minus done = 3
   assert.strictEqual(I.candidates({ dbPath: f.dbPath, args: ['--all'], log() {} }), 2, 'the number to confirm is what the script would process: 3 and 4 (5 is excluded)');
   assert.strictEqual(I.candidates({ dbPath: f.dbPath, args: [], log() {} }), 1, 'by default only short notes');
   const e = err(() => Cat.plan('nuggetize', { mode: 'all' }, { go: true, ctx: c })); assert.ok(e && e.userError); assert.match(e.message, /affects 2/);
@@ -113,7 +113,7 @@ test('ops jobs: a job runs detached, leaves a log and a state, and tasks in one 
   const f = fixture(), jobs = createJobs({ home: f.home, dbPath: f.dbPath, version: f.version, env: f.env });
   const j = jobs.start('status', {}); assert.strictEqual(j.state, 'running');
   const done = await waitFor(() => { const g = jobs.get(j.id); return g && g.state !== 'running' ? g : null; });
-  assert.strictEqual(done.state, 'done'); assert.match(jobs.tail(j.id), /Notes: 5\s+Facts \(nug-v6\): 0\s+Not yet processed: 3\s+Ready to process: 2/);
+  assert.strictEqual(done.state, 'done'); assert.match(jobs.tail(j.id), /Notes: 5\s+Facts \(nug-v6\): 0\s+Not yet processed: 2\s+Ready to process: 2/);
   const b = jobs.start('backup', { reason: 'job' }); await waitFor(() => jobs.get(b.id).state !== 'running');
   assert.strictEqual(jobs.get(b.id).state, 'done'); assert.strictEqual(I.listBackups(f.home).length, 1);
   // a runner that is "running" blocks its group; a runner that vanished becomes "lost" and no longer blocks

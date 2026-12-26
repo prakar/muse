@@ -15,14 +15,14 @@ const mtime = f => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0
 const NO_DB = 'No database yet. Run "Create or update the database" first (muse ops run migrate --go).';
 function openRead(dbPath) { if (!fs.existsSync(dbPath)) throw new Error(NO_DB); return new DatabaseSync(dbPath, { readOnly: true }); }
 
-// Notes the current prompt version has not processed yet: the number a person confirms before any paid run.
-function pendingNotes(dbPath, version) {
+// What a paid run would work on, from the nuggetizer's own picker, so the Admin header, the status line and the typed-back number can never disagree.
+// "ready" = notes with 3 or more words; "free" = stubs and media-only notes, which the run only flags for review (no model call, no cost).
+// Excluded notes (the muse-exclude tag, or a flag set by hand) are never picked.
+const readySplit = rows => { const ready = rows.filter(r => (r.word_count || 0) >= 3).length; return { ready, free: rows.length - ready }; };
+function waiting(db) { const N = require('../nuggetizer'); return readySplit(N.pickCandidates(db, N.parseArgs(['--all']), null)); }
+function pendingNotes(dbPath) {
   const db = openRead(dbPath);
-  try {
-    const notes = db.prepare('SELECT COUNT(*) AS n FROM vault_notes').get().n;
-    const done = db.prepare('SELECT COUNT(DISTINCT note_id) AS n FROM nuggetize_status WHERE prompt_version = ?').get(version).n;
-    return Math.max(0, notes - done);
-  } finally { db.close(); }
+  try { return waiting(db).ready; } finally { db.close(); }
 }
 
 function listBackups(home) {
@@ -107,7 +107,7 @@ function candidates({ dbPath, args = [], log = console.log, env = process.env, h
   // The number a person confirms before a paid run. Stubs and media-only notes (under 3 words) are in the run, because it records them for review without a model call,
   // but they cost nothing and are not "waiting work", so they are reported beside the count and left out of it.
   try {
-    const rows = N.pickCandidates(db, N.parseArgs(args), edited ? require('./note_path').vaultRoot(env, home) : null), n = rows.filter(r => (r.word_count || 0) >= 3).length, free = rows.length - n;
+    const rows = N.pickCandidates(db, N.parseArgs(args), edited ? require('./note_path').vaultRoot(env, home) : null), { ready: n, free } = readySplit(rows);
     log((edited ? 'Edited notes this run would re-process: ' : 'Notes this run would process: ') + n + (free ? ` (and ${free} empty or media-only note${free === 1 ? '' : 's'} that cost nothing and are only flagged for review)` : ''));
     if (edited && rows.length) rows.forEach(r => log('  will re-process: ' + r.rel_path + (r.prev === 'skipped_empty' ? ' - was empty, now has text' : ' - body text changed since the last extraction')));
     if (edited && rows.skipped && rows.skipped.length) { log(`Skipped ${rows.skipped.length} edited-looking note${rows.skipped.length === 1 ? '' : 's'} (nothing to re-extract):`); rows.skipped.forEach(x => log('  ' + x.rel_path + ' - ' + x.reason)); }
@@ -185,4 +185,4 @@ async function ollamaStart({ url = process.env.OLLAMA_URL || 'http://127.0.0.1:1
 
 function pending({ dbPath, version, log = console.log }) { const n = pendingNotes(dbPath, version); log(`Pending notes: ${n}`); return n; }
 
-module.exports = { stamp, setupState, vaultDiff, candidates, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, prune, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };
+module.exports = { stamp, setupState, vaultDiff, candidates, waiting, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, prune, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };
