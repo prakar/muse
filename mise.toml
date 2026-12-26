@@ -8,5 +8,5 @@ rust = "stable"
 [env]
 QUARRY_HOME = "{{config_root}}"
 QUARRY_DB   = "{{config_root}}/vault.db"
-# A .git-free COPY of the vault (made by dev.sh setup), never the real vault.
-VAULT_PATH  = "{{config_root}}/../quarry-data/knowledge"
+# VAULT_PATH is deliberately NOT set here. Muse derives the vault copy itself (code/lib/note_path.js, vaultRootInfo): <this folder>/../quarry-data/knowledge,
+# and refuses the real vault. Set VAULT_PATH only to point at a different copy, in your own shell, never in a shared file.

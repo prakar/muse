@@ -25,3 +25,9 @@ test('only the resolver and the listed files read VAULT_PATH from the environmen
 test('every allowed file still exists, so the list cannot rot', () => {
   for (const rel of Object.keys(ALLOWED)) assert.ok(fs.existsSync(path.join(CODE, rel)), rel + ' is listed but gone');
 });
+
+test('mise.toml does not set VAULT_PATH (Muse derives it; a second home would drift)', () => {
+  const fs = require('fs'), path = require('path');
+  const toml = fs.readFileSync(path.join(__dirname, '..', 'mise.toml'), 'utf8');
+  assert.doesNotMatch(toml.replace(/^\s*#.*$/gm, ''), /^\s*VAULT_PATH\s*=/m);
+});
