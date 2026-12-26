@@ -35,6 +35,8 @@ npm run nuggetize -- --limit 20           # extract 20 notes (cents)
 npm run muse:app                          # then open http://localhost:3005
 ```
 
+**Muse reads a copy of your notes, not the notes themselves.** Point `VAULT_PATH` at a plain copy of the vault (no `.git`, no `.obsidian`), for example a folder next to the repo. Admin > "Copy the vault in" refreshes it from your real vault with `rsync --delete`, and "Bring Muse up to date" does that first. Muse refuses to run if `VAULT_PATH` is the vault itself, is inside it, or holds a `.git` folder. If the copy folder is missing, the copy task recreates it, but a dry run cannot.
+
 Run `npm run nuggetize -- --all` when you are happy with the trial. It is resumable. Everything else (the Admin page, tagging, wordplay, search index) is reachable from the app's Admin page or listed with `npm run ops -- list`.
 
 ## Configuration
