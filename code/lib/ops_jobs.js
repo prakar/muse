@@ -9,10 +9,9 @@ const KEEP_JOBS = 60;
 const alive = pid => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 function createJobs({ home, dbPath, version, env: baseEnv = process.env, codeDir = path.join(__dirname, '..'), now = () => Date.now() }) {
-  // VAULT_PATH for every task comes from the one resolver (note_path.vaultRootInfo): explicit, else derived beside the quarry folder even when the folder is missing,
-  // so "Copy the vault in" can create it. A refusal (the real vault) is left to the task that needs it to report.
+  // VAULT_PATH is NOT injected here. Each task and each spawned process asks the one resolver (note_path.vaultRootInfo), which derives the same copy folder from QUARRY_HOME,
+  // so its log says the truth about where the path came from instead of calling a derived value "env".
   const env = Object.assign({}, baseEnv);
-  try { env.VAULT_PATH = require('./note_path').vaultRootInfo(env, home).path; } catch (e) { /* reported by the task */ }
   const dir = path.join(home, 'logs', 'jobs'), ctx = { home, dbPath, version, env };
   const fileOf = (id, ext) => path.join(dir, id + ext);
   const validId = id => /^[\w-]{6,80}$/.test(String(id || ''));

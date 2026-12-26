@@ -7,8 +7,7 @@ const CODE = path.join(__dirname, '..', 'code');
 // Files allowed to read env.VAULT_PATH, each with its reason.
 const ALLOWED = {
   'lib/note_path.js': 'the resolver itself',
-  'lib/ops_jobs.js': 'hands the resolved value to the tasks it spawns',
-  'lib/ops_catalogue.js': 'the copy task and the scan read the value the job runner resolved',
+  'lib/ops_catalogue.js': 'its explicit-refusal comment names the variable',
   'lib/rel_path_migration.js': 'a hint for the one-time path-key migration',
   'created_repair.js': 'a one-off repair script that takes MUSE_VAULT_ROOT or VAULT_PATH'
 };

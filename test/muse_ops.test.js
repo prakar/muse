@@ -84,7 +84,9 @@ test('ops plan: the vault copy is never the real vault, never a git folder', () 
   const f = fixture(), c = ctxOf(f);
   assert.match(err(() => Cat.plan('vault-sync', {}, { ctx: { ...c, env: { ...f.env, VAULT_PATH: f.src } } })).message, /real vault/);
   fs.mkdirSync(path.join(f.dst, '.git')); assert.match(err(() => Cat.plan('vault-sync', {}, { ctx: c })).message, /\.git/);
-  fs.rmdirSync(path.join(f.dst, '.git')); assert.match(err(() => Cat.plan('vault-sync', {}, { ctx: { ...c, env: { ...f.env, VAULT_PATH: '' } } })).message, /VAULT_PATH is not set/);
+  fs.rmdirSync(path.join(f.dst, '.git'));
+  { const unset = Cat.plan('vault-sync', {}, { ctx: { ...c, env: { ...f.env, VAULT_PATH: '' } } }).steps.find(x => x.cmd === 'rsync'); // not set is not an error any more: the resolver derives the copy beside the quarry folder
+    assert.strictEqual(unset.args[unset.args.length - 1], path.resolve(c.home, '..', 'quarry-data', 'knowledge') + '/'); }
   { const f2 = fixture(), c2 = ctxOf(f2); fs.rmSync(f2.dst, { recursive: true, force: true });
     const real = Cat.plan('vault-sync', {}, { go: true, ctx: c2 }).steps; assert.strictEqual(real[0].cmd, 'mkdir'); assert.strictEqual(real[1].cmd, 'rsync');
     const dry = Cat.plan('vault-sync', {}, { ctx: c2 }).steps; assert.ok(!dry.some(x => x.cmd === 'mkdir'), 'a dry run makes nothing'); assert.ok(dry.some(x => x.cmd === 'rsync' && x.args.includes('-n'))); }

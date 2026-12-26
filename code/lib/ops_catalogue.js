@@ -38,11 +38,11 @@ function parseParam(def, raw) {
   if (def.pattern && !def.pattern.test(s)) throw bad(`${def.name} has characters that are not allowed`); return s;
 }
 
-const vaultPaths = env => {
-  const NP = require('./note_path'), src = NP.realVault(env), dst = env.VAULT_PATH || '';
-  if (!dst) throw bad('VAULT_PATH is not set: it must point at the copy of the vault that Muse indexes.');
+// Where the vault copy is, from the one resolver; a refusal (the real vault) becomes this task's error.
+const copyPath = (env, home) => { try { return require('./note_path').vaultRootInfo(env, home).path; } catch (e) { throw bad(e.message); } };
+const vaultPaths = (env, home) => {
+  const NP = require('./note_path'), src = NP.realVault(env), dst = copyPath(env, home);
   if (!fs.existsSync(src)) throw bad('The vault source is not there: ' + src);
-  try { NP.assertNotRealVault(dst, env, 'env'); } catch (e) { throw bad(e.message); }
   if (fs.existsSync(path.join(dst, '.git'))) throw bad('Refusing: ' + dst + ' contains .git. Muse indexes a copy with no git folder.');
   return { src, dst };
 };
@@ -67,7 +67,7 @@ const TASKS = [
   { id: 'audit', area: 'dev', title: 'Audit the files', does: 'Every file in the project is claimed by one class and every live file is reached from an entry point; every git-ignored runtime file is named by a rule. Changes nothing. Needs a git checkout, so it is for the development machine.', effect: 'read-only', group: 'dev', params: [],
     build: () => [script('File audit', 'inventory.js', ['--check'])] },
   { id: 'vault-sync', area: 'ingest', title: 'Copy the vault in', does: 'Mirror the real vault into the copy Muse indexes (no .git, no .obsidian). Notes deleted from the vault disappear from the copy.', effect: 'writes files', group: 'db', params: [], dry: true,
-    build: (p, go, ctx) => { const v = vaultPaths(ctx.env); return [...(go && !fs.existsSync(v.dst) ? [{ label: 'Make the copy folder', cmd: 'mkdir', args: ['-p', v.dst] }] : []), ...(go ? [] : [internal('What would be copied', 'vault-diff', [v.src, v.dst])]), { label: go ? 'Copy the vault' : 'Copy the vault (dry run)', cmd: 'rsync', args: ['-a', '--delete', '--exclude', '.git', '--exclude', '.obsidian', ...(go ? [] : ['-n', '-i']), v.src + '/', v.dst + '/'] }]; } },
+    build: (p, go, ctx) => { const v = vaultPaths(ctx.env, ctx.home); return [...(go && !fs.existsSync(v.dst) ? [{ label: 'Make the copy folder', cmd: 'mkdir', args: ['-p', v.dst] }] : []), ...(go ? [] : [internal('What would be copied', 'vault-diff', [v.src, v.dst])]), { label: go ? 'Copy the vault' : 'Copy the vault (dry run)', cmd: 'rsync', args: ['-a', '--delete', '--exclude', '.git', '--exclude', '.obsidian', ...(go ? [] : ['-n', '-i']), v.src + '/', v.dst + '/'] }]; } },
   { id: 'reprocess-edited', area: 'prep', title: 'Re-process edited notes (paid)', does: 'Notes you changed after their facts were extracted: send just those to the model again and replace their facts. Unchanged notes are never touched. The check shows the count and cost; a real run needs the count typed back. A note\'s facts get new ids, so a star on one of them is lost. Afterwards run Flag duplicate facts, Find wordplay and Rebuild search.', effect: 'spends money', group: 'db', dry: true, backup: true, backupAbove: BACKUP_ABOVE, backupNote: 'A real run copies the database first only when it replaces more than ' + BACKUP_ABOVE + ' notes. For a handful, no copy is made and the job report says so.', needs: 'count',
     params: [P('provider', 'enum', 'Model provider', { values: PROVIDERS, default: 'gemini', help: 'Use the provider the facts were first extracted with: a note counts as edited when its current text has no saved answer for this provider.' }), P('ceiling', 'number', 'Spending ceiling, USD', { min: 0.01, max: 100 })],
     build: (p, go) => {
@@ -80,7 +80,7 @@ const TASKS = [
     build: (p, go) => [script(go ? 'Index' : 'Index (dry run)', 'indexer.js', [p.mode === 'full' ? '--full' : '--diff', ...(go ? [] : ['--dry-run'])])] },
   { id: 'private-scan', area: 'ingest', title: 'Scan for private notes', does: 'List notes that look private so you can review and move them. Never edits or moves a note; evidence is masked.', effect: 'writes files', group: null,
     params: [P('min', 'int', 'Points needed to be listed', { min: 1, max: 20, default: 2 })],
-    build: (p, go, ctx) => [script('Scan', 'private_scan.js', ['--vault', ctx.env.VAULT_PATH || path.join(ctx.env.HOME || '', 'md-vaults', 'knowledge'), '--min', String(p.min), '--out', path.join(REPORTS(ctx.home), 'private-candidates.csv')])] },
+    build: (p, go, ctx) => [script('Scan', 'private_scan.js', ['--vault', copyPath(ctx.env, ctx.home), '--min', String(p.min), '--out', path.join(REPORTS(ctx.home), 'private-candidates.csv')])] },
   { id: 'find-notes', area: 'ingest', title: 'Find notes by pattern', does: 'List notes whose text matches a pattern (id, words, title). For picking a trial note.', effect: 'read-only', group: null,
     params: [P('pattern', 'text', 'Pattern (regular expression)', { required: true, max: 120 }), P('limit', 'int', 'How many', { min: 1, max: 200, default: 15 }), P('minWords', 'int', 'At least this many words', { min: 0, max: 5000, default: 0 })],
     build: p => [script('Find', 'find_notes.js', [p.pattern, '--limit', String(p.limit), ...(p.minWords ? ['--min-words', String(p.minWords)] : [])])] },
