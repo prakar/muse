@@ -2,6 +2,7 @@
 name: Muse
 purpose: Reads a folder of markdown notes (an Obsidian vault) without editing it, breaks each note into small cited statements, and surfaces connections between them to help write quizzes. Formerly called Quarry; the folder and some settings still use that name.
 status: live
+category: Writing
 ---
 # Muse (Quarry)
 
