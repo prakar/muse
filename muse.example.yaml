@@ -14,3 +14,8 @@ pack: quiz
 #       task and `npm run heuristics`. The quiz profile reads its two heuristic notes from here.
 #       QUARRY_VAULT_NOTES, if set, wins. Example: ~/md-vaults/journal/projects/2026
 # notes_dir: ~/path/to/your/notes
+#
+# role: dev (default) or staging. Set staging on a machine with no Obsidian: the first step of "Bring Muse up to date"
+#       then fetches the vault from its git remote (fast-forward only). On dev that step is skipped.
+#       MUSE_ROLE, if set, wins.
+# role: staging

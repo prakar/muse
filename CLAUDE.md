@@ -45,6 +45,8 @@ A note excludes itself from Muse with the frontmatter property `quarry_exclude: 
 ## Machines
 Environments are named by the SessionStart hook (`macbook`, `homelab`). Code: `macbook` is the source of truth (edit there, push, `homelab` pulls via `muse_deploy.sh`); `homelab` never edits code, units or tests in `~/dev/quarry` (clean, fast-forward only), so it has nothing to commit there. Data: `homelab` is the truth: `vault.db` (which holds the spend ledger, table `api_budget`), `muse-*.jsonl`, `muse-cache.db`, the search vectors, and backups (`backups/*.db` and `vault.db.bak-*` beside the database). `code/lab/out/spend.jsonl` is lab output, not Muse data. Deploy: dotfiles `Linux/homelab/ops/muse_deploy.sh`, linked to `~/dev/ops/muse_deploy.sh` by `Linux/link.sh`; it is the only way code reaches `homelab`. Never copy data from `macbook` to `homelab` except as a deliberate one-time seed (done 26 Dec 2026). `code/lab/out/cmudict.dict` is gitignored data; without it on a machine, wordplay skips rhymes and sound-alikes.
 
+Machine role: set `role: staging` in `muse.yaml` (or `MUSE_ROLE`) on the machine with no Obsidian, so the first step of "Bring Muse up to date" fetches the vault (fast-forward only). The default, `dev`, skips that step.
+
 ## Heuristic registry
 `code/data/heuristics.json` is GENERATED (`npm run heuristics`; `npm run heuristics:check`). Authored fields are in `code/data/heuristic_overlay.json`; names and tags come from the vault note `QUARRY - Heuristics Commons`, fragment counts from `QUARRY - Heuristics Illustrations`. It must hold no quiz text. Findings and plan: vault note `QUARRY - Heuristics Gap Analysis`. Set `QUARRY_VAULT_NOTES` if the vault notes are not at the default path.
 
