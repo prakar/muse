@@ -13,6 +13,7 @@ test('update endpoints: state, run now, pause and approvals, all behind the X-Mu
     const q = http.request({ port, path: p, method, headers: { Host: 'localhost:' + port, ...(data ? { 'Content-Type': 'application/json' } : {}), ...h } }, res => { let b = ''; res.on('data', d => b += d); res.on('end', () => r({ code: res.statusCode, body: JSON.parse(b) })); }); q.end(data); });
   try {
     assert.strictEqual((await call('/api/admin/update', 'GET', null, {})).code, 403, 'no header, no access');
+    assert.deepStrictEqual((await call('/api/needs', 'GET', null, {})).body, { open: 1 }, 'the unread count is open to every reader and carries only a number');
     const s = await call('/api/admin/update'); assert.strictEqual(s.code, 200);
     assert.strictEqual(s.body.role.role, 'staging'); assert.strictEqual(s.body.paused, false); assert.strictEqual(s.body.busy, false); assert.strictEqual(s.body.open.length, 1); assert.strictEqual(s.body.settings.bulkLimit, 15);
 
@@ -37,7 +38,7 @@ test('update endpoints: state, run now, pause and approvals, all behind the X-Mu
 test('update board: the headline, the needs-you list and the buttons come from the server state', async () => {
   const D = require('./helpers/mini_dom');
   D.install(); const { updateBoard } = await import('../code/muse_ui/js/views/admin_update.mjs'); const calls = [];
-  const view = over => ({ state: { state: 'asking', action: 'ask', at: '2026-12-27T14:00:00Z', reasons: ['More than 15 notes are waiting.'] }, paused: false, busy: false, role: { role: 'staging', source: 'muse.yaml' }, settings: { dailyCeilingUsd: 0.25, bulkLimit: 15 },
+  const view = over => ({ state: { state: 'needs-you', action: 'ask', at: '2026-12-27T14:00:00Z', reasons: ['More than 15 notes are waiting.'] }, paused: false, busy: false, role: { role: 'staging', source: 'muse.yaml' }, settings: { dailyCeilingUsd: 0.25, bulkLimit: 15 },
     open: [{ id: 'req-000001', newReady: 20, editedReady: 0, estimateUsd: 0.04, reasons: ['More than 15 notes.'], expires: '2027-01-03T00:00:00Z' }], ...over });
   let v = view({}); const api = { adminUpdate: async () => v, adminUpdateRun: async n => calls.push(['run', n]), adminUpdatePause: async p => calls.push(['pause', p]), adminApproval: async (id, d) => calls.push([id, d]) };
   const node = await updateBoard({ api }), text = n => D.all(n, () => true).map(e => e.textContent || '').join(' ');
@@ -45,6 +46,9 @@ test('update board: the headline, the needs-you list and the buttons come from t
   const btn = label => D.all(node, e => e.tag === 'button' && e.textContent.trim() === label)[0], click = b => b.listeners.click[0]({});
   click(btn('Run now')); await new Promise(r => setTimeout(r, 20)); click(btn('Approve')); await new Promise(r => setTimeout(r, 20)); click(btn('Pause updates')); await new Promise(r => setTimeout(r, 20));
   assert.deepStrictEqual(calls, [['run', true], ['req-000001', 'approve'], ['pause', true]]);
+  v = view({ busy: true, progress: [{ title: 'Bring Muse up to date', steps: ['Fetch', 'Copy', 'Index', 'Count'], step: 2 }], open: [] });
+  const run = await updateBoard({ api }), tr = text(run); assert.ok(/Update running/.test(tr) && /\u2713 Fetch/.test(tr) && /\u25CF Index/.test(tr) && /Count/.test(tr) && /Ready/.test(tr) && !/already running/.test(tr), 'waypoints show done, current and to come');
+  assert.ok(D.all(run, e => e.attrs && e.attrs['aria-current'] === 'step').length === 1, 'one step is marked current');
   v = view({ state: { state: 'current', at: '2026-12-27T14:00:00Z' }, open: [], paused: true });
   const again = await updateBoard({ api }), t2 = text(again); assert.ok(/Updates are paused/.test(t2) && /Resume updates/.test(t2) && !/Needs you/.test(t2));
 });

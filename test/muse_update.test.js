@@ -121,20 +121,13 @@ test('update: a failed paid step is "blocked" and the second paid step is not st
   assert.strictEqual(s.state, 'blocked'); assert.match(s.reasons[0], /paid step stopped.*refresh-process/);
 });
 
-test('update: over the policy it asks once, notifies once, runs nothing paid, and does not nag on the next tick', async () => {
+test('update: over the policy it asks once, runs nothing paid, and does not nag on the next tick', async () => {
   const w = world(); w.spend(0.3, new Date(NOW - 1000).toISOString());
-  const sent = [], notify = async a => { sent.push(a.id); };
-  const s = await U.runUpdate(deps(w, fakeJobs(w), { notify }));
+  const s = await U.runUpdate(deps(w, fakeJobs(w)));
   assert.strictEqual(s.state, 'needs-you'); assert.match(s.reasons[0], /daily ceiling/); assert.ok(s.approval);
-  assert.strictEqual(sent.length, 1);
-  const jobs2 = fakeJobs(w); await U.runUpdate(deps(w, jobs2, { notify }));
-  assert.strictEqual(sent.length, 1, 'the same request is not sent again'); assert.deepStrictEqual(jobs2.calls.map(c => c.task), ['refresh']);
-});
-
-test('update: a notifier that fails does not lose the request or stop the update', async () => {
-  const w = world(); w.spend(0.3, new Date(NOW - 1000).toISOString());
-  const s = await U.runUpdate(deps(w, fakeJobs(w), { notify: async () => { throw new Error('telegram is down'); } }));
-  assert.strictEqual(s.state, 'needs-you'); assert.strictEqual(U.approvals(w.home).list().length, 1);
+  assert.strictEqual(U.approvals(w.home).list().length, 1);
+  const jobs2 = fakeJobs(w); await U.runUpdate(deps(w, jobs2));
+  assert.strictEqual(U.approvals(w.home).list().length, 1, 'the same request is not raised again'); assert.deepStrictEqual(jobs2.calls.map(c => c.task), ['refresh']);
 });
 
 test('update: a dev machine and a bulk change both ask; recently edited notes make it wait', async () => {

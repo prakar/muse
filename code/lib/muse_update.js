@@ -1,6 +1,6 @@
 'use strict';
 // `muse update`: one idempotent command that keeps Muse equal to the vault. Free steps always run; paid steps run only inside the standing policy
-// (code/lib/update_policy.js); otherwise an approval request is written and the owner decides (Admin, or a notifier such as Telegram).
+// (code/lib/update_policy.js); otherwise an approval request is written and the owner decides in Admin.
 // State lives in files under <home>/logs/update (state.json, paused, lock, approvals/), never in vault.db, so a restore or a copied-over database cannot erase it.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Policy = require('./update_policy');
@@ -54,9 +54,9 @@ function approvals(home, now = () => Date.now()) {
 }
 
 // ---- the run -------------------------------------------------------------------------------------------------------------------------------------------------
-// deps: jobs (start/get), openDb() -> read-only database, root (vault copy), home, role ({role,source}), settings, now, notify(approval) (optional), poll(ms)
+// deps: jobs (start/get), openDb() -> read-only database, root (vault copy), home, role ({role,source}), settings, now, poll(ms)
 async function runUpdate(deps) {
-  const { jobs, openDb, root, home, role, notify = null, now = () => Date.now(), poll = ms => new Promise(r => setTimeout(r, ms)) } = deps, D = dirs(home), log = deps.log || (() => {});
+  const { jobs, openDb, root, home, role, now = () => Date.now(), poll = ms => new Promise(r => setTimeout(r, ms)) } = deps, D = dirs(home), log = deps.log || (() => {});
   // A manual run (the owner pressed the button, or --now) skips the quiet period: they have decided the notes are done. The timer's run keeps it.
   const settings = deps.manual ? { ...deps.settings, settleMinutes: 0 } : deps.settings;
   const wait = async id => { for (;;) { const j = jobs.get(id); if (j && j.state !== 'running') return j; await poll(400); } };
@@ -75,7 +75,6 @@ async function runUpdate(deps) {
     if (d.action === 'run-paid') ran = await paid({ jobs, wait, facts, settings, log });
     else if (d.action === 'ask') {
       const r = approvals(home, now).raise(facts, d.reasons);
-      if (r.created && notify) { try { await notify(r.approval); } catch (e) { log('Notifier failed (the request is still in Admin): ' + e.message); } }
       return save(d, facts, { approval: r.approval.id, job: free.id });
     }
     if (ran.length) { facts = snapshot(ran.failed ? `A paid step stopped: ${ran.failed}` : null); d = Policy.decide(facts, settings); }

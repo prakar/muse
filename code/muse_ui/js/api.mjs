@@ -50,6 +50,7 @@ export const api = {
   adminJobs: () => get('/api/admin/jobs', {}, 'jobs', { 'X-Muse': '1' }),
   adminJob: (id, tail) => get('/api/admin/jobs/' + encodeURIComponent(id), { tail }, null, { 'X-Muse': '1' }),
   adminStart: body => request('/api/admin/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify(body) }).then(r => r),
+  needs: () => get('/api/needs', {}, null),
   adminUpdate: () => get('/api/admin/update', {}, null, { 'X-Muse': '1' }),
   adminUpdateRun: now => request('/api/admin/update/run', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify({ now: !!now }) }),
   adminUpdatePause: paused => request('/api/admin/update/pause', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify({ paused: !!paused }) }),

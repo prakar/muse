@@ -58,6 +58,7 @@ window.addEventListener('muse:marks', e => store.set({ marks: e.detail }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pile.isOpen() && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) go(withQuery(route, { pile: '' })); });
 const anglesBtn = Button({ title: 'Angles', ic: 'link', size: 'sm', extra: 'btn--nav', href: build('angles') });
 const adminBtn = Button({ title: W.admin, ic: 'gear', size: 'sm', extra: 'btn--nav', href: build('admin') });
+const needsBadge = h('span', { class: 'badge badge--count', text: '0', hidden: '' }); adminBtn.append(needsBadge);   // unread count: requests waiting for the owner
 const lampBtn = Button({ title: W.illuminations, ic: 'bulb', size: 'sm', extra: 'btn--nav', href: build('illuminations') });
 const basketBtn = Button({ title: W.starred, ic: 'star', size: 'sm', extra: 'btn--nav', href: build('basket') });
 const badge = h('span', { class: 'badge badge--count', text: '0' }); basketBtn.append(badge);
@@ -107,6 +108,8 @@ async function boot() {
   await loadTray();
   const meta = await api.meta();
   setPackInfo(meta.pack);
+  const refreshNeeds = () => api.needs().then(r => { const n = (r && r.open) || 0; needsBadge.textContent = String(n); needsBadge.hidden = !n; adminBtn.setAttribute('title', n ? W.admin + ': ' + n + (n === 1 ? ' request needs' : ' requests need') + ' you' : W.admin); }).catch(() => {});
+  refreshNeeds(); setInterval(refreshNeeds, 60000); window.addEventListener('muse:needs', refreshNeeds);
   store.set({ meta, marks: meta.marks });
   const top = h('header', { class: 'top' }, h('a', { class: 'top__brand', href: build('home'), title: meta.version + ' · ' + meta.notes + ' notes · ' + meta.burrs + ' facts', text: 'Muse' }), h('div', { class: 'top__search', role: 'search', 'aria-label': 'Search' }, Search({ api, onPick: it => go(build('set', { id: it.id })), onSubmit: q => go(searchHref(q, getPref('meaning', true))) })), h('nav', { class: 'top__actions', 'aria-label': 'Tools' }, pileBtn, basketBtn, lampBtn, ...(hasLenses() ? [anglesBtn] : []), Button({ title: 'Help', ic: 'note', size: 'sm', extra: 'btn--nav', href: build('help') }), adminBtn));
   mount(shell, h('div', { class: 'main' }, top, content), drawerHost);

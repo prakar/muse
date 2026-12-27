@@ -57,6 +57,8 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
     // The login gate. From this machine it is open; from any other it asks for the author's login. Everything else under /api/ is read-only and open.
     if (u.pathname.startsWith('/api/admin/') || (req.method === 'POST' && WRITE_PATHS.has(u.pathname))) { const a = access.authorize(req); if (!a.ok) return deny(res, a); }
 
+    // How many requests wait for the owner: one number, no paths, so the Admin link can carry an unread badge for every reader without a login.
+    if (update && u.pathname === '/api/needs' && req.method === 'GET') return json(res, { open: update.U.approvals(update.deps.home).list().filter(a => a.status === 'open').length });
     if (u.pathname === '/api/meta') return json(res, { version, notes: model.notes, burrs: model.burrs.length, sparks: model.sparks.length, wordplay: model.wordplay.length,
       wordplayState: model.wordplayState, wordplayKinds: model.wordplayKinds(), pack: { name: Pack.current().name, description: Pack.current().description, capabilities: Pack.current().capabilities, lenses: !!Pack.current().lens, catalogue: Pack.catalogue(), source: Pack.source() }, marks: marks.counts(), search: search ? search.status().meaning : null });
     if (u.pathname === '/api/suggest') return json(res, { items: withMarks(model.suggest(q.get('q') || '', 40), all).slice(0, 14) });
@@ -194,7 +196,7 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
       }
       if (u.pathname === '/api/admin/drift' && req.method === 'POST') return admin.runDrift().then(r => json(res, r), e => json(res, { error: e.message }, 500));
       // The update board: what `muse update` last decided, the requests waiting for you, and the two overrides (run now, pause). A run is long, so it starts in the background and the page polls this.
-      if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(update), { busy: !!updating }));
+      if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(update), { busy: !!updating, progress: updating && ops ? ops.running().map(j => ({ title: j.title, steps: (j.steps || []).map(x => x.label), step: j.step })) : [] }));
       if (update && u.pathname === '/api/admin/update/run' && req.method === 'POST') {
         if (updating) return json(res, { error: 'An update is already running.' }, 409);
         return readBody(req, b => { const now = !!(b && b.now === true); updating = update.U.runUpdate(Object.assign({}, update.deps, { manual: now })).catch(e => console.error('[muse] update failed', e && e.stack || e)).finally(() => { updating = null; }); json(res, { started: true, now }, 202); });

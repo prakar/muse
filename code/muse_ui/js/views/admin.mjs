@@ -66,8 +66,7 @@ export async function adminView({ api }) {
     (grid => board ? h('details', { class: 'admin__advanced' }, h('summary', { text: 'Advanced: every task, one at a time' }), grid) : grid)(h('div', { class: 'admin__grid' },
       h('div', { class: 'admin__actions' }, h('h2', { class: 'admin__h' }, 'Actions', h('small', { text: 'the same tasks as the `muse ops` command' })), h('div', { class: 'toolbar' }, driftBtn), out, actions),
       output ? h('aside', { class: 'admin__output', 'aria-label': 'Output of the last run' }, output) : null)),
-    h('h2', { class: 'section__split', text: 'Reports' }),
-    h('div', { class: 'reports' },
+    (rep => board ? h('details', { class: 'admin__advanced' }, h('summary', { text: 'Reports: counts, database, money, files, server' }), rep) : h('div', {}, h('h2', { class: 'section__split', text: 'Reports' }), rep))(h('div', { class: 'reports' },
     Section('Counts', c.version, Table([Row('Notes', n(c.notes)), ...c.byVersion.map(v => Row('Facts, ' + v.version, n(v.n), v.version === c.version ? 'the version Muse shows' : '')),
       Row('Notes waiting for ' + c.version, c.pending == null ? null : n(c.pending), 'what a paid run would process'),
       Row('Excluded from Muse', n(c.excluded || 0), c.excludedByHand ? n(c.excludedByHand) + ' set by hand: tick quarry_exclude in each note' : 'notes with quarry_exclude ticked'), ...c.dupes.map(x => Row('Duplicates, ' + x.status, n(x.n), 'hidden from Muse')),
@@ -82,6 +81,6 @@ export async function adminView({ api }) {
     Section('Your saved files', null, Table(s.files.map(f => Row(f.file, f.bytes == null ? 'missing' : size(f.bytes), f.at ? f.what + ' Last written ' + when(f.at) : f.what)))),
     s.leftovers.length ? Section('Leftovers', 'clear them from Actions, under Safety and recovery', Table(s.leftovers.map(f => Row(f.name, size(f.bytes), when(f.at))))) : null,
     Section('Server', null, Table([Row('Muse version', sv.version), Row('Port', sv.port), Row('Up for', uptime(sv.upSeconds), 'process ' + sv.pid + ', node ' + sv.node),
-      Row('Search by meaning', sv.search ? (sv.search.meaning && (sv.search.meaning.state || (sv.search.meaning.ready ? 'ready' : 'not ready'))) : 'not set up')]))));
+      Row('Search by meaning', sv.search ? (sv.search.meaning && (sv.search.meaning.state || (sv.search.meaning.ready ? 'ready' : 'not ready'))) : 'not set up')])))));
   return { node, title: W.admin };
 }
