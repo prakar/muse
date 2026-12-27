@@ -17,6 +17,7 @@ test('update endpoints: state, run now, pause and approvals, all behind the X-Mu
     const s = await call('/api/admin/update'); assert.strictEqual(s.code, 200);
     assert.strictEqual(s.body.role.role, 'staging'); assert.strictEqual(s.body.paused, false); assert.strictEqual(s.body.busy, false); assert.strictEqual(s.body.open.length, 1); assert.strictEqual(s.body.settings.bulkLimit, 15);
 
+    update.role = { role: 'dev', source: 'test' }; assert.strictEqual((await call('/api/admin/update/run', 'POST', { now: true })).code, 409, 'a development machine starts nothing'); update.role = { role: 'staging', source: 'test' };
     assert.strictEqual((await call('/api/admin/update/run', 'POST', { now: true })).code, 202); await new Promise(r => setTimeout(r, 30));
     assert.strictEqual((await call('/api/admin/update/run', 'POST', {})).code, 202); await new Promise(r => setTimeout(r, 30));
     assert.deepStrictEqual(runs, [true, false], 'Run now is a manual run; anything else keeps the quiet period');

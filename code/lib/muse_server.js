@@ -198,6 +198,7 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
       // The update board: what `muse update` last decided, the requests waiting for you, and the two overrides (run now, pause). A run is long, so it starts in the background and the page polls this.
       if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(update), { busy: !!updating, progress: updating && ops ? ops.running().map(j => ({ title: j.title, steps: (j.steps || []).map(x => x.label), step: j.step })) : [] }));
       if (update && u.pathname === '/api/admin/update/run' && req.method === 'POST') {
+        if (update.role.role !== 'staging') return json(res, { error: 'This is the development machine: the update runs on the staging machine, where the vault arrives by fetch. Nothing was started.' }, 409);
         if (updating) return json(res, { error: 'An update is already running.' }, 409);
         return readBody(req, b => { const now = !!(b && b.now === true); updating = update.U.runUpdate(Object.assign({}, update.deps, { manual: now })).catch(e => console.error('[muse] update failed', e && e.stack || e)).finally(() => { updating = null; }); json(res, { started: true, now }, 202); });
       }
