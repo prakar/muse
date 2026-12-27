@@ -1,0 +1,8 @@
+#!/bin/sh
+# muse: the Muse command line. The logic is code/muse_cli.js (one source, tested, deployed with the code); this shim only finds the repo and the right Node.
+# Put it on PATH by linking it (ln -s ~/dev/quarry/bin/muse ~/.local/bin/muse) or by calling it by path.
+SELF=$0; [ -L "$SELF" ] && SELF=$(readlink "$SELF")
+DIR=$(cd "$(dirname "$SELF")/.." && pwd) || exit 1
+cd "$DIR" || exit 1
+if command -v mise >/dev/null 2>&1; then exec mise exec -- node --no-warnings code/muse_cli.js "$@"; fi
+exec node --no-warnings code/muse_cli.js "$@"

@@ -6,6 +6,14 @@
       "why": "the page the server hands to the browser"
     },
     {
+      "path": "code/muse_cli.js",
+      "why": "the muse command line: ops, update, drift, check, and the service commands on a staging machine (run by bin/muse)"
+    },
+    {
+      "path": "bin/muse",
+      "why": "the shim a machine puts on its PATH; it runs code/muse_cli.js"
+    },
+    {
       "path": "code/muse_integrity.js",
       "why": "muse integrity (shell command)"
     },
@@ -58,6 +66,7 @@
       "class": "tool",
       "globs": [
         "code/*.js",
+        "bin/*",
         "packs/**/tools/*.js",
         "code/lab/data.js",
         "code/lab/boiler.js",
