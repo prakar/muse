@@ -55,12 +55,7 @@ async function follow(id, { quiet = false, until = true } = {}) {
 }
 
 // The unattended update and its approval requests: code/lib/muse_update.js (state under <home>/logs/update). The role and the settings are read the way every other command reads them.
-function updateKit() {
-  const U = require('./lib/muse_update'), Pol = require('./lib/update_policy'), { machineRole } = require('./lib/machine_role'), config = (() => { try { return require('./lib/pack').readConfig(); } catch (e) { return {}; } })();
-  const role = machineRole({ env: process.env, config }), settings = Pol.settings({ env: process.env, config });
-  const { DatabaseSync } = require('node:sqlite');
-  return { U, role, settings, deps: { jobs, home: HOME, role, settings, root: require('./lib/note_path').vaultRoot(process.env, HOME), openDb: () => new DatabaseSync(DB, { readOnly: true }), log: m => process.stderr.write(m + '\n') } };
-}
+function updateKit() { return require('./lib/update_kit').updateKit({ jobs, home: HOME, dbPath: DB, log: m => process.stderr.write(m + '\n') }); }
 const showState = s => s ? `${s.state}${s.action && s.action !== 'none' ? ' (' + s.action + ')' : ''}  as of ${s.at}\n` + (s.reasons || []).map(r => '  - ' + r).join('\n') + (s.approval ? `\n  request ${s.approval}` : '') : 'No update has run yet.';
 async function updateCommands(flags, pos) {
   let K; try { K = updateKit(); } catch (e) { fail(e.message); }

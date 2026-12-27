@@ -47,6 +47,8 @@ Environments are named by the SessionStart hook (`macbook`, `homelab`). Code: `m
 
 Machine role: set `role: staging` in `muse.yaml` (or `MUSE_ROLE`) on the machine with no Obsidian, so the first step of "Bring Muse up to date" fetches the vault (fast-forward only). The default, `dev`, skips that step.
 
+The `muse` command is the project's own: `bin/muse` runs `code/muse_cli.js` on every machine, so a command is written once and reaches `homelab` with the deploy. Link it onto the PATH (`ln -s ~/dev/quarry/bin/muse ~/.local/bin/muse`). The Mac's shell function (dotfiles `zsh/quarry.zshrc.local`) adds only what needs tmux, the browser or git. On a staging machine the service commands (`status`, `start`, `stop`, `restart`, `logs`) act on the `muse` systemd user unit only; going wider (another unit, `daemon-reload`, sudo) needs the owner.
+
 ## Heuristic registry
 `code/data/heuristics.json` is GENERATED (`npm run heuristics`; `npm run heuristics:check`). Authored fields are in `code/data/heuristic_overlay.json`; names and tags come from the vault note `QUARRY - Heuristics Commons`, fragment counts from `QUARRY - Heuristics Illustrations`. It must hold no quiz text. Findings and plan: vault note `QUARRY - Heuristics Gap Analysis`. Set `QUARRY_VAULT_NOTES` if the vault notes are not at the default path.
 

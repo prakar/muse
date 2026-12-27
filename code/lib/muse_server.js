@@ -14,7 +14,7 @@ const FACT_HANDLE = '*';
 const WRITE_PATHS = new Set(['/api/mark', '/api/tray', '/api/event', '/api/dipaka/run', '/api/dipaka/label', '/api/dipaka/delete']);
 // `access` decides who may do what; the default is the old closed behaviour (this machine only), so a caller that passes nothing stays safe.
 // `tls` ({ key, cert }) serves https from Node itself; without it the server speaks plain http.
-function createServer({ model, marks, notes, version, uiRoot, search = null, events = null, trayStore = null, dipaka = null, admin = null, ops = null, access = createAccess({ env: { MUSE_HOST: '0.0.0.0' } }), tls = null }) {
+function createServer({ model, marks, notes, version, uiRoot, search = null, events = null, trayStore = null, dipaka = null, admin = null, ops = null, update = null, access = createAccess({ env: { MUSE_HOST: '0.0.0.0' } }), tls = null }) {
   const root = path.resolve(uiRoot);
   const send = (res, code, type, body) => { res.writeHead(code, Object.assign({ 'Content-Type': type }, SECURITY)); res.end(body); };
   const json = (res, o, code) => send(res, code || 200, 'application/json; charset=utf-8', JSON.stringify(o));
@@ -35,6 +35,7 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
     angles.browse(all, { noteOf }).forEach(r => { names.set(r.h, r.name); if (r.half) half.add(r.h); if (!byH.has(r.h)) byH.set(r.h, []); byH.get(r.h).push(r); });
     return (anglesCache = { byH, names, half });
   };
+  let updating = null;   // the update run or approval in progress, if any
   const readBody = (req, cb, max = 10000) => { let b = ''; req.on('data', d => { b += d; if (b.length > max) req.destroy(); }); req.on('end', () => { try { cb(JSON.parse(b)); } catch (e) { cb(null); } }); };
 
   function serveStatic(res, urlPath) {
@@ -192,6 +193,22 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
         });
       }
       if (u.pathname === '/api/admin/drift' && req.method === 'POST') return admin.runDrift().then(r => json(res, r), e => json(res, { error: e.message }, 500));
+      // The update board: what `muse update` last decided, the requests waiting for you, and the two overrides (run now, pause). A run is long, so it starts in the background and the page polls this.
+      if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(update), { busy: !!updating }));
+      if (update && u.pathname === '/api/admin/update/run' && req.method === 'POST') {
+        if (updating) return json(res, { error: 'An update is already running.' }, 409);
+        return readBody(req, b => { const now = !!(b && b.now === true); updating = update.U.runUpdate(Object.assign({}, update.deps, { manual: now })).catch(e => console.error('[muse] update failed', e && e.stack || e)).finally(() => { updating = null; }); json(res, { started: true, now }, 202); });
+      }
+      if (update && u.pathname === '/api/admin/update/pause' && req.method === 'POST') return readBody(req, b => { if (!b || typeof b.paused !== 'boolean') return json(res, { error: 'bad pause request' }, 400); update.U.pause(update.deps.home, b.paused); json(res, { paused: b.paused }); });
+      const am = update && u.pathname.match(/^\/api\/admin\/approvals\/([\w.-]{6,80})$/);
+      if (am && req.method === 'POST') return readBody(req, b => {
+        if (!b || (b.decision !== 'approve' && b.decision !== 'decline')) return json(res, { error: 'decision must be approve or decline' }, 400);
+        try {
+          if (b.decision === 'decline') return json(res, { request: update.U.approvals(update.deps.home).decide(am[1], 'decline', 'admin') });
+          if (updating) return json(res, { error: 'An update is already running.' }, 409);
+          updating = update.U.approve(update.deps, am[1], 'admin').catch(e => console.error('[muse] approval failed', e && e.stack || e)).finally(() => { updating = null; }); return json(res, { started: true }, 202);
+        } catch (e) { return json(res, { error: e.message }, 400); }
+      });
       // Maintenance jobs: the same catalogue and runner the `muse ops` command uses. Starting, watching and stopping are all here, so anything that can call HTTP can drive them.
       if (ops && u.pathname === '/api/admin/ops' && req.method === 'GET') { let pending = null; try { pending = I.candidates({ dbPath: ops.ctx.dbPath, args: ['--all'], log: () => {} }); } catch (e) { /* no database */ }
         return json(res, Object.assign(ops.catalogue(), { pending, setup: I.setupState({ dbPath: ops.ctx.dbPath, home: ops.ctx.home }), running: ops.running().map(j => j.id), backups: I.listBackups(ops.ctx.home).map(b => b.name) })); }

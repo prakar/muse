@@ -5,6 +5,7 @@ import { W } from '../words.mjs';
 import { tasksSection } from './admin_tasks.mjs';
 import { tagsSection } from './admin_tags.mjs';
 import { profileTab } from './admin_profile.mjs';
+import { updateBoard } from './admin_update.mjs';
 
 // Admin, section 1: Status and health. It reads and reports; the one thing it runs is the drift check, which only reads too. The actions (ingest, pre-process,
 // back up and restore, restart) are added one section at a time from the coverage list in the vault note "QUARRY - Muse Admin Coverage", and each lands in the
@@ -53,6 +54,7 @@ export async function adminView({ api }) {
   const refreshBar = () => api.adminStatus().then(x => { fillBar(x); if (tasks) tasks.setFreshness(x.freshness); }).catch(() => {});
   const tagsPanel = await tagsSection({ api, onDone: refreshBar });   // drawn inside step 2 of the Tags group (the note step 'review-tags')
   const meta = typeof api.meta === 'function' ? await api.meta().catch(() => null) : null, profile = meta && meta.pack && Array.isArray(meta.pack.catalogue) ? profileTab({ api, meta }) : null;   // no catalogue (an old server): no Profile tab
+  const board = typeof api.adminUpdate === 'function' ? await updateBoard({ api, onChange: refreshBar }).catch(() => null) : null;   // an old server has no update board: Admin is the task list, open
   tasks = await tasksSection({ api, onJobEnd: refreshBar, freshness: s.freshness, extras: { 'review-tags': tagsPanel }, profile: profile });
   const { actions, output } = tasks;
   const node = h('div', { class: 'admin' },
@@ -60,9 +62,10 @@ export async function adminView({ api }) {
     s.integrity && s.integrity.degraded ? h('div', { class: 'fresh fresh--stale integrity', role: 'alert' }, h('p', { text: 'Muse is in repair mode: the database does not match this code, so only Admin is working.' }), ...s.integrity.findings.map(x => h('p', { text: (x.level === 'fatal' ? 'Problem: ' : 'Note: ') + x.msg + (x.fix ? '  Fix: ' + x.fix : '') }))) : s.integrity && s.integrity.findings.length ? h('p', { class: 'fresh', role: 'status', text: 'Integrity notes: ' + s.integrity.findings.map(x => x.msg).join(' ') }) : null,
     sv.setupMode ? h('p', { class: 'fresh fresh--stale', role: 'status', text: 'Muse started with no database, so it is running on an empty one. Choose Initial setup below and run "Create or update the database", then restart Muse (run  muse restart) so it reads the real one.' }) : null,
     bar,
-    h('div', { class: 'admin__grid' },
+    board,
+    (grid => board ? h('details', { class: 'admin__advanced' }, h('summary', { text: 'Advanced: every task, one at a time' }), grid) : grid)(h('div', { class: 'admin__grid' },
       h('div', { class: 'admin__actions' }, h('h2', { class: 'admin__h' }, 'Actions', h('small', { text: 'the same tasks as the `muse ops` command' })), h('div', { class: 'toolbar' }, driftBtn), out, actions),
-      output ? h('aside', { class: 'admin__output', 'aria-label': 'Output of the last run' }, output) : null),
+      output ? h('aside', { class: 'admin__output', 'aria-label': 'Output of the last run' }, output) : null)),
     h('h2', { class: 'section__split', text: 'Reports' }),
     h('div', { class: 'reports' },
     Section('Counts', c.version, Table([Row('Notes', n(c.notes)), ...c.byVersion.map(v => Row('Facts, ' + v.version, n(v.n), v.version === c.version ? 'the version Muse shows' : '')),
