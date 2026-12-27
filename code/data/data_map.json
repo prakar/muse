@@ -144,6 +144,7 @@
     "lib/exclude_flag.js",
     "lib/muse_admin.js",
     "lib/muse_model.js",
+    "lib/muse_update.js",
     "lib/note_store.js",
     "lib/ops_internal.js",
     "lib/tagging.js",

@@ -50,6 +50,11 @@ function spentToDate(db) {
   return db.prepare('SELECT COALESCE(SUM(cost_usd),0) AS t FROM api_budget').get().t;
 }
 
+// What was spent since an ISO time (the update policy asks for "today", from local midnight).
+function spentSince(db, iso) {
+  return db.prepare('SELECT COALESCE(SUM(cost_usd),0) AS t FROM api_budget WHERE called_at >= ?').get(iso).t;
+}
+
 function checkBudget(db, provider, ceiling) {
   const cap = ceiling == null ? BUDGET_CEILING : ceiling;
   const spent = spentToDate(db);
@@ -70,4 +75,4 @@ function recordSpend(db, provider, component, noteId, tokIn, tokOut, model, warn
   return cost;
 }
 
-module.exports = { BUDGET_CEILING, PROVIDER_CONFIG, BudgetError, priceFor, spentToDate, checkBudget, recordSpend };
+module.exports = { BUDGET_CEILING, PROVIDER_CONFIG, BudgetError, priceFor, spentToDate, spentSince, checkBudget, recordSpend };

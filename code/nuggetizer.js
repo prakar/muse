@@ -177,6 +177,13 @@ function writeReviewList(db, outPath) {
   return rows.length;
 }
 
+// The estimate shown before a paid run and used by the update policy: one formula, so the dry run and the policy never disagree.
+function estimateCost(cands, provider) {
+  const estIn = cands.reduce(function (s, r) { return s + EST_PROMPT_TOKENS + Math.min(B.MAX_BODY_CHARS, (r.word_count || 0) * 7) / 4; }, 0);
+  const rate = Bud.priceFor(provider, null, 0);
+  return rate ? (estIn * rate.in + cands.length * EST_OUT_TOKENS * rate.out) / 1e6 : 0;
+}
+
 async function run(a, deps) {
   deps = deps || {};
   const db = deps.db || require('./lib/db').openDatabase(process.env.QUARRY_DB || path.join(process.env.QUARRY_HOME || path.join(__dirname, '..'), 'vault.db'));
@@ -185,9 +192,7 @@ async function run(a, deps) {
 
   const rootOf = () => deps.root || Paths.vaultRoot(process.env, process.env.QUARRY_HOME || path.join(__dirname, '..'));   // never guessed: see lib/note_path.js
   const cands = pickCandidates(db, a, a.edited ? rootOf() : null);
-  const estIn = cands.reduce(function (s, r) { return s + EST_PROMPT_TOKENS + Math.min(B.MAX_BODY_CHARS, (r.word_count || 0) * 7) / 4; }, 0);
-  const rate = Bud.priceFor(a.provider, null, 0);
-  const estCost = rate ? (estIn * rate.in + cands.length * EST_OUT_TOKENS * rate.out) / 1e6 : 0;
+  const estCost = estimateCost(cands, a.provider);
   console.log('Candidates: ' + cands.length + ' | provider ' + a.provider + ' | est. cost $' + estCost.toFixed(3) + ' | spent so far $' + Bud.spentToDate(db).toFixed(4));
   if (a.dryRun || !cands.length) return { candidates: cands.length, estCost: estCost };
 
@@ -225,7 +230,7 @@ async function run(a, deps) {
   return tally;
 }
 
-module.exports = { run, parseArgs, processNote, pickCandidates, pickEdited };
+module.exports = { run, parseArgs, processNote, pickCandidates, pickEdited, estimateCost };
 
 if (require.main === module) {
   run(parseArgs(process.argv.slice(2))).catch(function (e) { console.error('FATAL: ' + e.message); process.exit(1); });

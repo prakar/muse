@@ -12,6 +12,11 @@
  *       --json                         machine-readable result
  *   jobs [--json]                      recent jobs         job ID [--json]   one job's state
  *   logs ID [-n 200] [--follow]        the job's log       cancel ID         stop a running job
+ *   update [--json]                    keep Muse equal to the vault: the free chain, then paid work only inside the standing policy (daily ceiling, bulk-change guard,
+ *                                      quiet period); otherwise it raises an approval request. Idempotent; safe to call from a timer.
+ *   update state [--json]              what the last update found (current | waiting | blocked | needs-you | paused), and the settings in force
+ *   update pause | update resume       stop or restart the automation (a paused update starts nothing)
+ *   approvals [--json]                 open and recent approval requests      approve ID | decline ID    decide one (approve runs the paid chain for exactly those notes)
  *
  * Jobs run as detached processes with a log under logs/jobs, so they outlive this command and the server. Exit code: 0 done, 1 failed or refused.
  * The Admin page and the HTTP API (/api/admin/jobs) use the same jobs, so anything started in one place can be watched in another.
@@ -48,6 +53,34 @@ async function follow(id, { quiet = false, until = true } = {}) {
   }
 }
 
+// The unattended update and its approval requests: code/lib/muse_update.js (state under <home>/logs/update). The role and the settings are read the way every other command reads them.
+function updateKit() {
+  const U = require('./lib/muse_update'), Pol = require('./lib/update_policy'), { machineRole } = require('./lib/machine_role'), config = (() => { try { return require('./lib/pack').readConfig(); } catch (e) { return {}; } })();
+  const role = machineRole({ env: process.env, config }), settings = Pol.settings({ env: process.env, config });
+  const { DatabaseSync } = require('node:sqlite');
+  return { U, role, settings, deps: { jobs, home: HOME, role, settings, root: require('./lib/note_path').vaultRoot(process.env, HOME), openDb: () => new DatabaseSync(DB, { readOnly: true }), log: m => process.stderr.write(m + '\n') } };
+}
+const showState = s => s ? `${s.state}${s.action && s.action !== 'none' ? ' (' + s.action + ')' : ''}  as of ${s.at}\n` + (s.reasons || []).map(r => '  - ' + r).join('\n') + (s.approval ? `\n  request ${s.approval}` : '') : 'No update has run yet.';
+async function updateCommands(flags, pos) {
+  let K; try { K = updateKit(); } catch (e) { fail(e.message); }
+  const { U, deps } = K, json = !!flags.json;
+  if (cmd === 'update') {
+    const sub = pos[0];
+    if (sub === 'pause' || sub === 'resume') { U.pause(HOME, sub === 'pause'); return out(sub === 'pause' ? 'Paused: updates start nothing until you run "update resume".' : 'Resumed.'); }
+    if (sub === 'state') { const st = U.readState(HOME), o = { state: st, paused: U.isPaused(HOME), role: K.role, settings: K.settings, open: U.approvals(HOME).list().filter(a => a.status === 'open') }; return out(json ? JSON.stringify(o, null, 1) : showState(st) + `\nRole: ${K.role.role} (${K.role.source}).  Paused: ${o.paused ? 'yes' : 'no'}.  Open requests: ${o.open.length}.`); }
+    if (sub) fail('Usage: muse ops update [state|pause|resume] [--json]');
+    let r; try { r = await U.runUpdate(deps); } catch (e) { fail(e.message); }
+    out(json ? JSON.stringify(r, null, 1) : showState(r)); process.exit(r.state === 'blocked' || r.state === 'busy' ? 1 : 0);
+  }
+  const store = U.approvals(HOME);
+  if (cmd === 'approvals') { const l = store.list().slice(0, parseInt(flags.n, 10) || 10); if (json) return out(JSON.stringify(l, null, 1)); if (!l.length) return out('No requests.'); l.forEach(a => out(`${a.id.padEnd(22)} ${a.status.padEnd(10)} ${a.newReady} new, ${a.editedReady} edited, about $${a.estimateUsd.toFixed(3)}   ${a.reasons[0] || ''}`)); return; }
+  if (!pos[0]) fail(`Usage: muse ops ${cmd} ID`);
+  try {
+    if (cmd === 'approve') { const r = await U.approve(deps, pos[0], 'cli'); out(json ? JSON.stringify(r, null, 1) : `Approved ${pos[0]}: ${r.jobs.map(j => j.task + ' ' + j.state).join(', ') || 'nothing to run'}${r.failed ? '\nStopped: ' + r.failed : ''}`); process.exit(r.failed ? 1 : 0); }
+    const a = store.decide(pos[0], 'decline', 'cli'); out(json ? JSON.stringify(a, null, 1) : `Declined ${a.id}. It is not raised again for these notes.`);
+  } catch (e) { fail(e.message); }
+}
+
 async function main() {
   const { flags, pos } = parseFlags(argv.slice(1));
   switch (cmd) {
@@ -82,6 +115,7 @@ async function main() {
       if (flags.follow) { await follow(pos[0]); return; } out(jobs.tail(pos[0], parseInt(flags.n, 10) || 200)); return;
     }
     case 'cancel': { try { jobs.cancel(pos[0]); out('Asked ' + pos[0] + ' to stop.'); } catch (e) { fail(e.message); } return; }
+    case 'update': case 'approvals': case 'approve': case 'decline': return updateCommands(flags, pos);
     case '_run': await jobs.runJob(pos[0]); process.exit(0); return;
     case '_do': {
       const [name, ...a] = pos, base = { home: HOME, dbPath: DB, version: VERSION };
