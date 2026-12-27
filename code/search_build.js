@@ -4,7 +4,7 @@
  * Builds the meaning index for Muse search: one vector per fact, in files beside vault.db (search-vectors-<model>.f32 / .json). Derived data: safe to delete, rebuild any time.
  *   node --no-warnings code/search_build.js [--db vault.db] [--version nug-v6] [--model embeddinggemma] [--url http://127.0.0.1:11434] [--no-embed]
  * Vectors already computed by the lab pilot (code/lab/out/cache/pilot_<model>.jsonl) are reused, so only new or changed facts reach the embedding server.
- * --no-embed uses that cache only and lists how many facts are missing. Read-only on vault.db; excluded notes (quarry_exclude, set by the muse-exclude tag) are never in the model, so never embedded.
+ * --no-embed uses that cache only and lists how many facts are missing. Read-only on vault.db; excluded notes (quarry_exclude, set by the note's quarry_exclude property) are never in the model, so never embedded.
  */
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');

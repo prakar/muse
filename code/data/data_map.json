@@ -141,7 +141,7 @@
     "dedupe.js",
     "find_notes.js",
     "indexer.js",
-    "lib/exclude_tag.js",
+    "lib/exclude_flag.js",
     "lib/muse_admin.js",
     "lib/muse_model.js",
     "lib/note_store.js",
@@ -156,7 +156,7 @@
    "U": [
     "created_repair.js",
     "indexer.js",
-    "lib/exclude_tag.js"
+    "lib/exclude_flag.js"
    ],
    "D": [
     "indexer.js"

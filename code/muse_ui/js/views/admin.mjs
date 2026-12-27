@@ -67,7 +67,7 @@ export async function adminView({ api }) {
     h('div', { class: 'reports' },
     Section('Counts', c.version, Table([Row('Notes', n(c.notes)), ...c.byVersion.map(v => Row('Facts, ' + v.version, n(v.n), v.version === c.version ? 'the version Muse shows' : '')),
       Row('Notes waiting for ' + c.version, c.pending == null ? null : n(c.pending), 'what a paid run would process'),
-      Row('Excluded from Muse', n(c.excluded || 0), c.excludedByHand ? n(c.excludedByHand) + ' set by hand: give each the tag muse-exclude' : 'notes tagged muse-exclude'), ...c.dupes.map(x => Row('Duplicates, ' + x.status, n(x.n), 'hidden from Muse')),
+      Row('Excluded from Muse', n(c.excluded || 0), c.excludedByHand ? n(c.excludedByHand) + ' set by hand: tick quarry_exclude in each note' : 'notes with quarry_exclude ticked'), ...c.dupes.map(x => Row('Duplicates, ' + x.status, n(x.n), 'hidden from Muse')),
       Row('Wordplay pairs', n(c.wordplay.reduce((t, x) => t + x.n, 0)))]),
       c.wordplay.length ? h('p', { class: 'hint', text: c.wordplay.map(x => kindLabel(x.kind) + ' ' + n(x.n)).join(' · ') }) : null),
     Section('Database', d.path, Table([Row('Size', size(d.bytes), 'last written ' + when(d.at)), Row('Migrations applied', d.migrations ? d.migrations.n : null, d.migrations ? 'latest ' + d.migrations.last : ''),

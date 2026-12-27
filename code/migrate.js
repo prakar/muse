@@ -431,13 +431,13 @@ const MIGRATIONS = [
   },
 
   // -------------------------------------------------------------------------
-  // M021: who set quarry_exclude. A note now excludes itself with the control tag muse-exclude (code/lib/exclude_tag.js); flags set by hand in Quarry v1 are marked 'manual'
+  // M021: who set quarry_exclude. A note now excludes itself with the quarry_exclude property (code/lib/exclude_flag.js); flags set by hand in Quarry v1 are marked 'manual'
   // so removing a tag never clears a hand-set flag. Adds one column and labels existing rows; nothing is dropped or rewritten, so no backup is needed.
   // -------------------------------------------------------------------------
   {
     id:   'M021',
     backupFirst: true,   // it labels existing rows in place; a copy of the database is taken first
-    desc: 'vault_notes.exclude_source: whether an exclusion came from the muse-exclude tag or was set by hand',
+    desc: 'vault_notes.exclude_source: whether an exclusion came from the quarry_exclude property of the note or was set by hand',
     up: function(db) {
       var cols = db.prepare('PRAGMA table_info(vault_notes)').all().map(function(c) { return c.name; });
       if (cols.indexOf('exclude_source') === -1) { db.exec('ALTER TABLE vault_notes ADD COLUMN exclude_source TEXT'); log('  Added vault_notes.exclude_source'); }

@@ -17,7 +17,7 @@ function openRead(dbPath) { if (!fs.existsSync(dbPath)) throw new Error(NO_DB); 
 
 // What a paid run would work on, from the nuggetizer's own picker, so the Admin header, the status line and the typed-back number can never disagree.
 // "ready" = notes with 3 or more words; "free" = stubs and media-only notes, which the run only flags for review (no model call, no cost).
-// Excluded notes (the muse-exclude tag, or a flag set by hand) are never picked.
+// Excluded notes (the quarry_exclude property, or a flag set by hand) are never picked.
 const readySplit = rows => { const ready = rows.filter(r => (r.word_count || 0) >= 3).length; return { ready, free: rows.length - ready }; };
 function waiting(db) { const N = require('../nuggetizer'); return readySplit(N.pickCandidates(db, N.parseArgs(['--all']), null)); }
 function pendingNotes(dbPath) {

@@ -16,7 +16,7 @@
 
 const fs   = require('fs');
 const { normalizeCreated } = require('./lib/created_date');
-const Exclude = require('./lib/exclude_tag');   // a note excludes itself from Muse with the control tag muse-exclude
+const Exclude = require('./lib/exclude_flag');   // a note excludes itself from Muse with the frontmatter property quarry_exclude: true
 const Paths = require('./lib/note_path');   // notes are keyed by their path INSIDE the vault (rel_path), never by one machine's absolute path
 const path = require('path');
 // QUARRY_HOME is the quarry directory itself (default ~/dev/quarry): the DB, logs and chunk caches live
@@ -110,7 +110,7 @@ function assertKeyedSchema(db) {
 // A database that has the base tables but not the migrations (no tag_source and so on) fails note by note inside SQL. Say so once, up front.
 function assertMigrated(db) {
   var cols = db.prepare('PRAGMA table_info(vault_notes)').all().map(function(c) { return c.name; });
-  if (!cols.length || cols.indexOf('tag_source') < 0 || cols.indexOf('exclude_source') < 0) {   // exclude_source is M021: the muse-exclude tag needs it
+  if (!cols.length || cols.indexOf('tag_source') < 0 || cols.indexOf('exclude_source') < 0) {   // exclude_source is M021: the quarry_exclude property needs it
     log('error', 'This database has not been created or migrated yet. Run: node code/migrate.js --run (Admin: Create or update the database). Nothing was changed.', {});
     process.exit(3);
   }
@@ -358,8 +358,7 @@ function parseFile(filepath) {
   var hasFM  = parsed.hasFrontmatter;
 
   var rawTags        = parseTags(fm, body);
-  var tagSplit = Exclude.split(normaliseTags(rawTags));   // muse-exclude is a control tag: it excludes the note and is never stored as a tag
-  var normalisedTags = tagSplit.tags;
+  var normalisedTags = normaliseTags(rawTags);
 
   return {
     rel_path:        key,
@@ -377,7 +376,7 @@ function parseFile(filepath) {
     file_mtime:      stat.mtime.toISOString(),
     indexed_at:      new Date().toISOString(),
     tags:            normalisedTags,
-    muse_exclude:    tagSplit.excluded
+    excluded:        Exclude.fromFrontmatter(fm)   // the quarry_exclude property: the note excludes itself from Muse
   };
 }
 
@@ -690,7 +689,7 @@ async function main() {
   var processed = 0;
   var errors    = 0;
   var skipped   = 0;
-  var excludedByTag = 0, clearedByTag = 0;   // notes the muse-exclude tag excluded, or un-excluded because the tag was removed
+  var excludedByNote = 0, clearedByNote = 0;   // notes whose quarry_exclude property excluded them, or un-excluded them because the property was removed
   var keptQuarryTags = 0;   // notes whose Quarry-added tags were kept (frontmatter merged in)
   var batch     = [];
 
@@ -701,8 +700,8 @@ async function main() {
         try {
           var noteId = upsertNote(db, b[k]);
           if (writeNoteTags(db, noteId, b[k].tags)) keptQuarryTags++;
-          var ex = Exclude.apply(db, noteId, b[k].muse_exclude);
-          if (ex === 'excluded') excludedByTag++; else if (ex === 'cleared') clearedByTag++;
+          var ex = Exclude.apply(db, noteId, b[k].excluded);
+          if (ex === 'excluded') excludedByNote++; else if (ex === 'cleared') clearedByNote++;
           processed++;
         } catch (e) {
           log('error', 'Failed to write record', { rel_path: b[k].rel_path, err: e.message });
@@ -749,7 +748,7 @@ async function main() {
     rebuildFts(db);
   }
 
-  log('info', 'Indexing complete', { total: files.length, processed: processed, errors: errors, skipped: skipped, keptQuarryTags: keptQuarryTags, excludedByTag: excludedByTag, clearedByTag: clearedByTag });
+  log('info', 'Indexing complete', { total: files.length, processed: processed, errors: errors, skipped: skipped, keptQuarryTags: keptQuarryTags, excludedByNote: excludedByNote, clearedByNote: clearedByNote });
   if (!MODE_DRY) printStats(db);
   db.close();
 }

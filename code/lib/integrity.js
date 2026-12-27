@@ -85,12 +85,12 @@ function check(opts) {
       let n = 0; try { n = db.prepare("SELECT COUNT(*) AS n FROM wordplay_edges WHERE kind IN ('rhyme','homophone','sounds-like')").get().n; } catch (e) { /* no table */ }
       findings.push(f('cmudict-missing', 'warn', 'The pronunciation dictionary is not at ' + opts.cmudictPath + '. Rhymes and sound-alikes are skipped' + (n ? ', and the next wordplay run would drop the ' + n + ' existing rhyme and sound-alike edges.' : '.'), 'Copy cmudict.dict there from the machine that has it (it is not in git), or set CMUDICT.'));
     }
-    // Exclusion lives in the note (the muse-exclude tag). A flag set by hand exists only in this database, so a rebuilt or seeded database would forget it; a map-of-content
+    // Exclusion lives in the note (the quarry_exclude property). A flag set by hand exists only in this database, so a rebuilt or seeded database would forget it; a map-of-content
     // note that is not excluded would be extracted and shown. Both are warnings with the exact notes, never silent rules.
     try {
-      const X = require('./exclude_tag').report(db), ex = l => l.slice(0, 5).join('; ') + (l.length > 5 ? '; and ' + (l.length - 5) + ' more' : '');
-      if (X.manual.length) findings.push(f('exclude-untagged', 'warn', X.manual.length + ' note(s) are excluded by a flag set by hand, not by the muse-exclude tag: ' + ex(X.manual) + '.', 'Add "tags: [muse-exclude]" to each note in Obsidian, then run Bring Muse up to date; a database rebuilt from the vault would forget the flag.'));
-      if (X.mocUntagged.length) findings.push(f('moc-untagged', 'warn', X.mocUntagged.length + ' note(s) named "... MOC" are not excluded and will be extracted: ' + ex(X.mocUntagged) + '.', 'If they are maps of content, add "tags: [muse-exclude]" to each in Obsidian. If not, ignore this.'));
+      const X = require('./exclude_flag').report(db), ex = l => l.slice(0, 5).join('; ') + (l.length > 5 ? '; and ' + (l.length - 5) + ' more' : '');
+      if (X.manual.length) findings.push(f('exclude-unflagged', 'warn', X.manual.length + ' note(s) are excluded by a flag set by hand, not by the note itself: ' + ex(X.manual) + '.', 'Tick the quarry_exclude property in each note in Obsidian (quarry_exclude: true in its frontmatter), then run Bring Muse up to date; a database rebuilt from the vault would forget the flag.'));
+      if (X.mocUnflagged.length) findings.push(f('moc-unflagged', 'warn', X.mocUnflagged.length + ' note(s) named "... MOC" are not excluded and will be extracted: ' + ex(X.mocUnflagged) + '.', 'If they are maps of content, tick the quarry_exclude property in each in Obsidian. If not, ignore this.'));
     } catch (e) { /* a database older than M021: the pending-migrations finding already says so */ }
   } finally { try { db.close(); } catch (e) { /* ignore */ } }
   return done();

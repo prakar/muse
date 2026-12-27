@@ -36,14 +36,14 @@ function createAdmin({ home, dbPath, db, version, port, search = null, ceiling =
     const byVersion = q(db, 'SELECT prompt_version AS version, COUNT(*) AS n FROM burrs GROUP BY prompt_version ORDER BY prompt_version') || [];
     const notes = (one(db, 'SELECT COUNT(*) AS n FROM vault_notes') || {}).n;
     let ready = null; try { ready = require('./ops_internal').waiting(db).ready; } catch (e) { /* older database: no count */ }
-    let ex = { excluded: 0, byTag: 0, manual: [] }; try { ex = require('./exclude_tag').report(db); } catch (e) { /* older database */ }
+    let ex = { excluded: 0, byNote: 0, manual: [] }; try { ex = require('./exclude_flag').report(db); } catch (e) { /* older database */ }
     const dupes = q(db, 'SELECT status, COUNT(*) AS n FROM burr_dupes GROUP BY status') || [];
     const wp = q(db, 'SELECT kind, COUNT(*) AS n FROM wordplay_edges GROUP BY kind ORDER BY n DESC') || [];
     const mig = one(db, 'SELECT COUNT(*) AS n, MAX(id) AS last FROM schema_migrations');
     const spent = (one(db, 'SELECT COALESCE(SUM(cost_usd),0) AS s, MAX(called_at) AS last FROM api_budget') || {});
     const run = one(db, "SELECT run_id, kind, started_at, finished_at FROM muse_runs ORDER BY started_at DESC LIMIT 1");
     return {
-      counts: { notes, version, byVersion, pending: ready, excluded: ex.excluded, excludedByTag: ex.byTag, excludedByHand: ex.manual.length, dupes, wordplay: wp },
+      counts: { notes, version, byVersion, pending: ready, excluded: ex.excluded, excludedByNote: ex.byNote, excludedByHand: ex.manual.length, dupes, wordplay: wp },
       database: { path: path.basename(dbPath), ...stat(dbPath), migrations: mig, backups: backups(), backupBytes: backups().reduce((s, b) => s + b.bytes, 0) },
       money: { spent: spent.s || 0, ceiling, lastCall: spent.last || null, lastRun: run },
       files: SIDECARS.map(([file, what]) => ({ file, what, ...(stat(path.join(home, file)) || { bytes: null, at: null }) })).concat(vectors()),
