@@ -7,7 +7,7 @@
  *   muse ops <command>                  the maintenance tasks (list | describe | run | jobs | logs | cancel)      muse update [--now] | state | pause | resume
  *   muse approvals | approve ID | decline ID                              approval requests for paid work (see `muse update`)
  *   muse audit | why FILE | trim                                          the file inventory       muse integrity   the database against the code
- *   muse drift | check                                                    the fast audit; the full gate (the audit plus every test)
+ *   muse drift [--pre-commit] | check                                     the fast audit (--pre-commit: what the git hook runs); the full gate (the audit plus every test)
  *   muse pack new NAME | check NAME                                       profile packs
  *   muse status | start | stop | restart | logs [-n N] [--follow]         the Muse service. Staging only (systemd user unit "muse"); on a dev machine these stay in the shell function (tmux).
  *
@@ -81,11 +81,20 @@ async function service(c, name, a) {
   c.err(`✗ muse restarted but does not answer at ${url(c)}. See: muse logs. To go back to the previous code: bash ~/dev/ops/muse_deploy.sh --rollback`); return 1;
 }
 
-function drift(c) {
-  let worst = 0; const step = (title, r) => { c.out('== ' + title); if (r().status) worst = 1; };
-  step('Muse map vs code', () => node(c, path.join('code', 'muse_map_check.js')));
-  step('Heuristic registry', () => c.spawn('npm', ['run', '--silent', 'heuristics:check']));   // the profile's own script, so this file names no profile
-  step('File inventory', () => node(c, path.join('code', 'inventory.js'), ['--check', '--code-only']));
+// The drift checks, defined once. `drift` runs all three; `drift --pre-commit` (what the git hook runs) runs the first two, the ones a commit must never break, and stops at the first failure.
+const CHECKS = {
+  map: c => node(c, path.join('code', 'muse_map_check.js')),
+  registry: c => c.spawn('npm', ['run', '--silent', 'heuristics:check']),   // the profile's own script, so this file names no profile
+  inventory: c => node(c, path.join('code', 'inventory.js'), ['--check', '--code-only'])
+};
+function drift(c, a = []) {
+  if (a.includes('--pre-commit')) {
+    for (const [key, title, fix] of [['map', 'Muse map vs code', 'Fix the drift above (or the map), then commit again.'], ['registry', 'heuristic registry', 'The heuristic registry has drifted: npm run heuristics']]) {
+      c.out('pre-commit: ' + title); if (CHECKS[key](c).status) { c.out('pre-commit: blocked. ' + fix); return 1; }
+    }
+    return 0;
+  }
+  let worst = 0; for (const [key, title] of [['map', 'Muse map vs code'], ['registry', 'Heuristic registry'], ['inventory', 'File inventory']]) { c.out('== ' + title); if (CHECKS[key](c).status) worst = 1; }
   return worst;
 }
 function check(c) {
@@ -108,7 +117,7 @@ const COMMANDS = [
   { name: 'audit', help: 'File inventory check', run: script('inventory.js', ['--check']) }, { name: 'why', help: 'why FILE: its class and who uses it', run: script('inventory.js', ['--why']) }, { name: 'trim', help: 'List what can go (dry run); --go --expect N deletes', run: script('inventory.js', ['--trim']) },
   { name: 'integrity', help: 'The database against the code (read-only)', run: script('muse_integrity.js') },
   { name: 'pack', help: 'pack new NAME | pack check NAME', run: async (c, a) => (a[0] === 'new' ? node(c, path.join('code', 'pack_new.js'), a.slice(1)).status : a[0] === 'check' ? node(c, path.join('code', 'pack_check.js'), a.slice(1)).status : (c.err('Usage: muse pack new <name> | muse pack check <name>'), 2)) },
-  { name: 'drift', help: 'Fast audit (about 1 s), changes nothing', run: async c => drift(c) }, { name: 'check', help: 'Full gate: the audit plus every test', run: async c => check(c) },
+  { name: 'drift', help: 'Fast audit (about 1 s), changes nothing (--pre-commit: only the two checks a commit must never break)', run: async (c, a) => drift(c, a) }, { name: 'check', help: 'Full gate: the audit plus every test', run: async c => check(c) },
   ...['status', 'start', 'stop', 'restart', 'logs'].map(n => ({ name: n, help: { status: 'Is the Muse service up, and does it answer', start: 'Start the service', stop: 'Stop the service', restart: 'Integrity check, restart, wait for it to answer (--force skips the guards)', logs: 'logs [-n N] [--follow]' }[n] + ' (staging)', run: (c, a) => service(c, n, a) })),
   ...['attach', 'open', '--fg', 'viewer'].map(n => ({ name: n, hidden: true, run: async c => { c.err(`muse ${n}: on a ${c.role.role} machine this is not available here. ${c.role.role === 'staging' ? 'The homelab has no browser: open its address from another machine.' : 'On the Mac, the shell function does it.'}`); return 2; } })),
   { name: 'commit', hidden: true, run: refuseOnStaging('commit') }, { name: 'hook', hidden: true, run: refuseOnStaging('hook') }

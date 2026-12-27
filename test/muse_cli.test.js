@@ -49,6 +49,13 @@ test('drift runs the three checks and fails if any fails; check adds the tests',
   const red = rig({ status: { '--test': 1 } }); assert.strictEqual(await red.go(['check']), 1); assert.match(red.out.join('\n'), /Tests FAILED/);
 });
 
+test('drift --pre-commit is what the git hook runs: the map and the registry only, stopping at the first failure with the hook\'s messages', async () => {
+  const ok = rig(); assert.strictEqual(await ok.go(['drift', '--pre-commit']), 0); assert.deepStrictEqual(ok.out, ['pre-commit: Muse map vs code', 'pre-commit: heuristic registry']); assert.strictEqual(ok.calls.length, 2, 'no inventory check');
+  const map = rig({ status: { 'muse_map_check.js': 1 } }); assert.strictEqual(await map.go(['drift', '--pre-commit']), 1); assert.strictEqual(map.calls.length, 1, 'it stops at the first failure'); assert.match(map.out.join('\n'), /pre-commit: blocked\. Fix the drift above/);
+  const reg = rig({ status: { npm: 0 } }); reg.ctx.spawn = (cmd, args) => { reg.calls.push({ cmd, args }); return { status: cmd === 'npm' ? 1 : 0, stdout: '', stderr: '' }; };
+  assert.strictEqual(await reg.go(['drift', '--pre-commit']), 1); assert.match(reg.out.join('\n'), /heuristic registry has drifted: npm run heuristics/);
+});
+
 test('status: active and answering is 0; not active is 1; active but silent is 1', async () => {
   const up = rig(); assert.strictEqual(await up.go(['status']), 0); assert.match(up.out.join('\n'), /● muse is active[\s\S]*MainPID=123[\s\S]*answers \(version nug-v6, 1234 notes\)/);
   const down = rig({ status: { active: 'inactive\n' } }); assert.strictEqual(await down.go(['status']), 1); assert.match(down.out.join(), /○ muse is inactive/);
