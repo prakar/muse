@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert'), path = requi
 const M = require('../code/muse_cli');
 
 const staging = { role: 'staging', source: 'test' }, dev = { role: 'dev', source: 'test' };
-function rig({ role = staging, status = {}, health = [200], jobs = [], env = {} } = {}) {
+function rig({ role = staging, status = {}, health = [200], jobs = [], env = {}, freshness = undefined } = {}) {
   const calls = [], out = [], err = [], gets = [];
   const spawn = (cmd, args, o) => {
     calls.push({ cmd, args, o });
@@ -13,7 +13,7 @@ function rig({ role = staging, status = {}, health = [200], jobs = [], env = {} 
     if (args.includes('--test')) return { status: status['--test'] || 0, stdout: status['--test'] ? '# tests 5\n# pass 4\n# fail 1\nnot ok 3 - something\n' : '# tests 5\n# pass 5\n# fail 0\n# skipped 0\n', stderr: '' };
     const script = args.find(a => /\.js$/.test(a)) || ''; return { status: status[path.basename(script)] || 0, stdout: '# tests 5\n# pass 5\n# fail 0\n# skipped 0\n', stderr: '' };
   };
-  const get = async u => { gets.push(u); const s = health.length > 1 ? health.shift() : health[0]; return { status: s, body: s === 200 ? '{"version":"nug-v6","notes":1234}' : '' }; };
+  const get = async u => { gets.push(u); if (/\/api\/admin\/status/.test(u)) return { status: freshness === undefined ? 0 : 200, body: JSON.stringify({ freshness }) }; const s = health.length > 1 ? health.shift() : health[0]; return { status: s, body: s === 200 ? '{"version":"nug-v6","notes":1234}' : '' }; };
   const ctx = { env, role, out: s => out.push(s), err: s => err.push(s), spawn, get, running: () => jobs, sleep: async () => {} };
   const go = argv => M.run(argv, ctx);
   const systemctl = () => calls.filter(c => c.cmd === 'systemctl');
@@ -107,4 +107,16 @@ test('the shim finds the repo from any folder and runs the real command line', (
   const r = spawnSync('sh', [shim, 'help'], { cwd: require('node:os').tmpdir(), encoding: 'utf8', env: { ...process.env, MUSE_ROLE: 'staging' } });
   assert.strictEqual(r.status, 0, r.stderr); assert.match(r.stdout, /muse <command>[\s\S]*restart/);
   const bad = spawnSync('sh', [shim, 'nope'], { cwd: require('node:os').tmpdir(), encoding: 'utf8', env: { ...process.env, MUSE_ROLE: 'staging' } }); assert.strictEqual(bad.status, 2);
+});
+
+test('update --restart restarts only the muse service, and only when Muse is behind the database', async () => {
+  const stale = { stale: true, newFacts: 3, newWordplay: 0, newDuplicateFlags: 0 }, fresh = { stale: false, newFacts: 0, newWordplay: 0, newDuplicateFlags: 0 };
+  const a = rig({ freshness: stale }); assert.strictEqual(await a.go(['update', '--restart']), 0);
+  assert.deepStrictEqual(a.calls.filter(c => c.cmd !== 'systemctl').map(c => c.args.slice(1, 3)).slice(0, 1), [[path.join('code', 'muse_ops.js'), 'update']], 'the flag is not passed on to the update');
+  assert.deepStrictEqual(a.systemctl().map(c => c.args), [['--user', 'restart', 'muse']]); assert.match(a.out.join('\n'), /behind the database \(3 new facts/);
+  const b = rig({ freshness: fresh }); assert.strictEqual(await b.go(['update', '--restart']), 0); assert.strictEqual(b.systemctl().length, 0); assert.match(b.out.join('\n'), /no restart needed/);
+  const c = rig({ freshness: undefined }); assert.strictEqual(await c.go(['update', '--restart']), 0); assert.strictEqual(c.systemctl().length, 0, 'cannot tell: no restart');
+  const d = rig({ freshness: stale, status: { 'muse_ops.js': 1 } }); assert.strictEqual(await d.go(['update', '--restart']), 1); assert.strictEqual(d.systemctl().length, 0, 'a blocked update restarts nothing');
+  const e = rig({ freshness: stale, jobs: [{ title: 'Extract', id: 'j1' }] }); assert.strictEqual(await e.go(['update', '--restart']), 1); assert.strictEqual(e.systemctl().length, 0, 'never while a database job runs');
+  const f = rig({ role: dev, freshness: stale }); assert.strictEqual(await f.go(['update', '--restart']), 2); assert.strictEqual(f.systemctl().length, 0);
 });

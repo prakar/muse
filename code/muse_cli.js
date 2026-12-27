@@ -27,9 +27,9 @@ function resolveRole(env) {
   let config = {}; try { config = require('./lib/pack').readConfig(); } catch (e) { /* no muse.yaml: the default role applies */ }
   return machineRole({ env, config });
 }
-function httpGet(url, timeoutMs = 3000) {
+function httpGet(url, timeoutMs = 3000, headers = {}) {
   return new Promise(resolve => {
-    const req = http.get(url, res => { let b = ''; res.on('data', d => { b += d; if (b.length > 65536) req.destroy(); }); res.on('end', () => resolve({ status: res.statusCode, body: b })); });
+    const req = http.get(url, { headers }, res => { let b = ''; res.on('data', d => { b += d; if (b.length > 65536) req.destroy(); }); res.on('end', () => resolve({ status: res.statusCode, body: b })); });
     req.on('error', () => resolve({ status: 0, body: '' })); req.setTimeout(timeoutMs, () => { req.destroy(); resolve({ status: 0, body: '' }); });
   });
 }
@@ -107,12 +107,25 @@ function check(c) {
   return r.status || d ? 1 : 0;
 }
 const refuseOnStaging = name => async c => { c.err(c.role.role === 'staging' ? `muse ${name}: the homelab never commits code (the Mac is the source of truth).` : `muse ${name}: on the Mac this is done by the shell function (dotfiles muse-commit.sh).`); return 2; };
+// `update --restart` (what the daily timer runs): after the update, restart ONLY the muse service, and only when the running server is behind the database
+// (it loads its facts once at start). The restart is the ordinary `muse restart`, so it refuses while a database job runs and checks integrity first.
+async function updateAndRestart(c, a) {
+  const restart = a.includes('--restart'), rc = await viaOps('update')(c, a.filter(x => x !== '--restart'));
+  if (!restart) return rc;
+  if (c.role.role !== 'staging') { c.err('muse update --restart: restarting Muse is done on the staging machine.'); return rc || 2; }
+  if (rc) { c.out('Not restarting: the update did not end cleanly.'); return rc; }
+  const r = await c.get(url(c) + '/api/admin/status', 3000, { 'X-Muse': '1' }); let f = null; try { f = JSON.parse(r.body).freshness; } catch (e) { /* not JSON */ }
+  if (!f) { c.out('Could not read whether Muse is behind the database; not restarting.'); return rc; }
+  if (!f.stale) { c.out('Muse is up to date with the database: no restart needed.'); return rc; }
+  c.out(`Muse is behind the database (${f.newFacts} new facts, ${f.newWordplay} wordplay pairs, ${f.newDuplicateFlags} duplicate flags): restarting the muse service only.`);
+  return service(c, 'restart', []);
+}
 const viaOps = name => async (c, a) => node(c, path.join('code', 'muse_ops.js'), [name, ...a]).status;
 const script = (file, pre = []) => async (c, a) => node(c, path.join('code', file), [...pre, ...a]).status;
 
 const COMMANDS = [
   { name: 'ops', help: 'The maintenance tasks: ops list | describe T | run T [--go --expect N] | jobs | logs ID | cancel ID', run: script('muse_ops.js') },
-  { name: 'update', help: 'Keep Muse equal to the vault: update [--now] | state | pause | resume', run: viaOps('update') },
+  { name: 'update', help: 'Keep Muse equal to the vault: update [--now] [--restart] | state | pause | resume', run: updateAndRestart },
   { name: 'approvals', help: 'Approval requests for paid work', run: viaOps('approvals') }, { name: 'approve', help: 'approve ID: run the paid work a request names', run: viaOps('approve') }, { name: 'decline', help: 'decline ID', run: viaOps('decline') },
   { name: 'audit', help: 'File inventory check', run: script('inventory.js', ['--check']) }, { name: 'why', help: 'why FILE: its class and who uses it', run: script('inventory.js', ['--why']) }, { name: 'trim', help: 'List what can go (dry run); --go --expect N deletes', run: script('inventory.js', ['--trim']) },
   { name: 'integrity', help: 'The database against the code (read-only)', run: script('muse_integrity.js') },
