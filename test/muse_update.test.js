@@ -146,6 +146,13 @@ test('update: a dev machine and a bulk change both ask; recently edited notes ma
   assert.deepStrictEqual([r.state, r.action], ['waiting', 'wait']); assert.deepStrictEqual(j.calls.map(c => c.task), ['refresh']);
 });
 
+test('a manual run skips the quiet period; the timer\'s run keeps it', async () => {
+  const w = world([[1, 'A', 40, JUST]]), j1 = fakeJobs(w);
+  assert.strictEqual((await U.runUpdate(deps(w, j1))).action, 'wait'); assert.deepStrictEqual(j1.calls.map(c => c.task), ['refresh']);
+  const j2 = fakeJobs(w), s = await U.runUpdate(deps(w, j2, { manual: true }));
+  assert.deepStrictEqual(j2.calls.map(c => c.task), ['refresh', 'refresh-process'], 'the button processes the note edited two minutes ago'); assert.strictEqual(s.state, 'current');
+});
+
 test('pause: a paused update starts nothing at all; resume lifts it', async () => {
   const w = world(), jobs = fakeJobs(w); U.pause(w.home, true);
   assert.strictEqual((await U.runUpdate(deps(w, jobs))).state, 'paused'); assert.strictEqual(jobs.calls.length, 0); assert.ok(U.isPaused(w.home));

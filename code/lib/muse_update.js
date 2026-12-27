@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Policy = require('./update_policy');
 
-const APPROVAL_HOURS = 48;
+const APPROVAL_HOURS = 168;   // a week: the owner may go slow for days, and a request that sits is not nagged about again until it expires
 const dirs = home => { const d = path.join(home, 'logs', 'update'); return { d, state: path.join(d, 'state.json'), paused: path.join(d, 'paused'), lock: path.join(d, 'lock'), appr: path.join(d, 'approvals') }; };
 const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(o, null, 1)); fs.renameSync(f + '.tmp', f); };
@@ -56,7 +56,9 @@ function approvals(home, now = () => Date.now()) {
 // ---- the run -------------------------------------------------------------------------------------------------------------------------------------------------
 // deps: jobs (start/get), openDb() -> read-only database, root (vault copy), home, role ({role,source}), settings, now, notify(approval) (optional), poll(ms)
 async function runUpdate(deps) {
-  const { jobs, openDb, root, home, role, settings, notify = null, now = () => Date.now(), poll = ms => new Promise(r => setTimeout(r, ms)) } = deps, D = dirs(home), log = deps.log || (() => {});
+  const { jobs, openDb, root, home, role, notify = null, now = () => Date.now(), poll = ms => new Promise(r => setTimeout(r, ms)) } = deps, D = dirs(home), log = deps.log || (() => {});
+  // A manual run (the owner pressed the button, or --now) skips the quiet period: they have decided the notes are done. The timer's run keeps it.
+  const settings = deps.manual ? { ...deps.settings, settleMinutes: 0 } : deps.settings;
   const wait = async id => { for (;;) { const j = jobs.get(id); if (j && j.state !== 'running') return j; await poll(400); } };
   const snapshot = (blockedBy, extra = {}) => { const db = openDb(); try { return gather({ db, root, now: now(), settings, role, paused: fs.existsSync(D.paused), blockedBy, ...extra }); } finally { db.close(); } };
   const save = (state, facts, more = {}) => { const o = { at: new Date(now()).toISOString(), state: state.state, action: state.action, reasons: state.reasons, facts, role: role.role, ...more }; writeJson(D.state, o); return o; };

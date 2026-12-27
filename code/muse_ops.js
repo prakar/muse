@@ -12,8 +12,9 @@
  *       --json                         machine-readable result
  *   jobs [--json]                      recent jobs         job ID [--json]   one job's state
  *   logs ID [-n 200] [--follow]        the job's log       cancel ID         stop a running job
- *   update [--json]                    keep Muse equal to the vault: the free chain, then paid work only inside the standing policy (daily ceiling, bulk-change guard,
- *                                      quiet period); otherwise it raises an approval request. Idempotent; safe to call from a timer.
+ *   update [--now] [--json]            keep Muse equal to the vault: the free chain, then paid work only inside the standing policy (daily ceiling, bulk-change guard,
+ *                                      quiet period); otherwise it raises an approval request. Idempotent; the daily timer calls it plainly, you call it with --now
+ *                                      when you want your notes processed at once (that skips the quiet period).
  *   update state [--json]              what the last update found (current | waiting | blocked | needs-you | paused), and the settings in force
  *   update pause | update resume       stop or restart the automation (a paused update starts nothing)
  *   approvals [--json]                 open and recent approval requests      approve ID | decline ID    decide one (approve runs the paid chain for exactly those notes)
@@ -69,7 +70,7 @@ async function updateCommands(flags, pos) {
     if (sub === 'pause' || sub === 'resume') { U.pause(HOME, sub === 'pause'); return out(sub === 'pause' ? 'Paused: updates start nothing until you run "update resume".' : 'Resumed.'); }
     if (sub === 'state') { const st = U.readState(HOME), o = { state: st, paused: U.isPaused(HOME), role: K.role, settings: K.settings, open: U.approvals(HOME).list().filter(a => a.status === 'open') }; return out(json ? JSON.stringify(o, null, 1) : showState(st) + `\nRole: ${K.role.role} (${K.role.source}).  Paused: ${o.paused ? 'yes' : 'no'}.  Open requests: ${o.open.length}.`); }
     if (sub) fail('Usage: muse ops update [state|pause|resume] [--json]');
-    let r; try { r = await U.runUpdate(deps); } catch (e) { fail(e.message); }
+    let r; try { r = await U.runUpdate({ ...deps, manual: !!flags.now }); } catch (e) { fail(e.message); }
     out(json ? JSON.stringify(r, null, 1) : showState(r)); process.exit(r.state === 'blocked' || r.state === 'busy' ? 1 : 0);
   }
   const store = U.approvals(HOME);
