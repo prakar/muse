@@ -112,13 +112,18 @@ export const COMING = fill([
   ['Planned features', 'Reflection (a button that inspects Muse for weak facts and fills a review queue: star, retire, fix); {star} on search results; a report of which shelves your finished questions came from; help for each mode as it arrives.']
 ]);
 
-// Sys Admin: for whoever keeps Muse running and tidy. The commands live in ~/dotfiles/zsh/quarry.zshrc.local (the `muse` function); this table is written by hand,
-// so when a command changes there, change it here.
+// Sys Admin: for whoever keeps Muse running and tidy. The commands are the project's own command line (bin/muse, which runs code/muse_cli.js; `muse help` lists them),
+// the same on every machine. The Mac's `muse` shell function adds only what needs tmux, the browser or git (start, open, attach, --fg, commit, hook). This table is
+// written by hand, so when a command changes in muse_cli.js, change it here.
 export const SYSADMIN = {
-  intro: 'Everything here is typed in the Terminal on the Mac, inside the quarry folder. Muse itself never runs these.',
+  intro: 'Everything here is typed in a terminal. muse is the project\u2019s command line (bin/muse, linked onto your PATH); where a command works only on one kind of machine, its line says so. Muse itself never runs these.',
   commands: [
     ['muse', 'Start Muse (if it is not already up), wait until the page answers, and open it in the browser. Safe to repeat.'],
-    ['muse status | logs | attach | stop | restart | open', 'Is it up; the last 200 lines of output; watch it live (detach with Ctrl-b d); stop it; stop and start it; open the page.'],
+    ['muse status | logs | attach | stop | restart | open', 'On the development Mac, which runs Muse in a tmux session: is it up; the last 200 lines of output; watch it live (detach with Ctrl-b d); stop it; stop and start it; open the page.'],
+    ['muse status | start | stop | restart | logs [-n N] [--follow]', 'On a staging machine, which runs Muse as a systemd user service named muse. They act on that one service and nothing else: no other service, no systemd itself, no sudo. restart first runs the integrity check, refuses while a database job is running, restarts the service, then waits until Muse answers and says how to roll back if it does not. --force skips the first two checks.'],
+    ['muse update [--now]', 'Keep Muse equal to your vault. It fetches the vault (staging machine only), copies it in, indexes what changed, then runs the paid steps only inside your standing policy: a daily spending ceiling, a limit on how many notes may change at once, and a quiet period for notes you edited a moment ago. Outside the policy it raises an approval request instead. A daily timer runs it; --now is the manual override and skips the quiet period. Safe to repeat.'],
+    ['muse update state | pause | resume', 'What the last update found (current, waiting, blocked, needs you, paused), with the role and settings in force; stop the automation (a paused update starts nothing); start it again.'],
+    ['muse approvals | approve ID | decline ID', 'The approval requests for paid work. Approving runs the paid steps for exactly the notes the request named; a request whose notes have changed since is closed, and the next update raises a fresh one. A declined request is not raised again for the same notes.'],
     ['muse --fg', 'Run in the foreground instead, to see why it will not start.'],
     ['muse drift', 'The fast audit, about a second: does the Muse map still match the code (screens, buttons, server calls, saved files, Help recipes), and has the heuristic registry drifted. Changes nothing.'],
     ['muse check', 'The full gate, about 16 seconds: the drift audit plus every test. Changes nothing. Run it before saying work is done.'],
@@ -126,10 +131,10 @@ export const SYSADMIN = {
     ['muse why FILE', 'What class a file has, who uses it, and whether it is an entry point. The first thing to ask before deleting anything.'],
     ['muse trim', 'The pruning list, a dry run: code that nothing starts, lab files whose entry has expired, tests left with nothing to test, and runtime files past their policy (the newest database backup is kept; older ones go after 7 days). It lists each file with its size and deletes nothing. Add --only source or --only runtime to narrow it.'],
     ['muse trim --go --expect N', 'Delete what the dry run listed. N must equal the number it showed, so a list that changed since you looked is refused. Source files need a clean git tree (so one git checkout undoes it); runtime files cannot be undone. Afterwards it re-runs the audit, then run muse check. Admin offers the same runtime tidy and a file audit as tasks; trimming source stays here, on the development machine.'],
-    ['muse commit "message" PATH...', 'Run the full gate, stage only the files you name (paths from the repo root), show them, ask, then commit with your message. Add --tracked to take every already-tracked changed file, --yes to skip the question, --push to push afterwards. It never pushes unless told to. New files are never taken by --tracked: it lists them so you can name them. Anything already staged is refused unless you add --staged, which commits it as well.'],
+    ['muse commit "message" PATH...', '(Mac only; a staging machine never commits code.) Run the full gate, stage only the files you name (paths from the repo root), show them, ask, then commit with your message. Add --tracked to take every already-tracked changed file, --yes to skip the question, --push to push afterwards. It never pushes unless told to. New files are never taken by --tracked: it lists them so you can name them. Anything already staged is refused unless you add --staged, which commits it as well.'],
     ['muse ops run migrate --go', 'Create or update the database. If Muse opens showing only Admin with a \u201cdegraded\u201d notice, its database does not match the code (usually a migration is waiting): run this, then muse restart.'],
     ['muse ops list | describe TASK | run TASK | jobs | logs ID | cancel ID', 'The maintenance tasks Admin runs, from the Terminal. A task shows a dry run unless you add --go. describe says whether a real run backs up first, and why not if it does not.'],
-    ['muse hook', 'Install the pre-commit hook in this clone, once. From then on any commit (even a plain git commit) runs the drift audit first and is blocked if something has drifted. Skip it once, on purpose, with git commit --no-verify.']
+    ['muse hook', '(Mac only.) Install the pre-commit hook in this clone, once. From then on any commit (even a plain git commit) runs the drift audit first and is blocked if something has drifted. Skip it once, on purpose, with git commit --no-verify.']
   ],
   refuses: 'muse commit refuses to stage databases, the meaning index, Muse\u2019s own data files, your labels, private-candidate scans, backups, quiz material and secrets, even if you name them.',
   map: [
