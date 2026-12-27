@@ -40,7 +40,8 @@ test('tag vocabulary comes from the pack; a pack without one starts empty', () =
 test('ensureConfig writes an explicit muse.yaml once, and leaves an existing one alone', () => {
   const fsx = require('fs'), osx = require('os');
   const dir = fsx.mkdtempSync(path.join(osx.tmpdir(), 'muse-cfg-'));
-  fsx.cpSync(path.join(ROOT, 'packs'), path.join(dir, 'packs'), { recursive: true });
+  // pack_occupations.test.js scaffolds a temporary pack inside the real packs folder while the files of a run go in parallel; copying it as it is removed gave ENOENT on a slower machine (the homelab, 27 Dec 2026).
+  fsx.cpSync(path.join(ROOT, 'packs'), path.join(dir, 'packs'), { recursive: true, filter: src => !/zz-scaffold-test/.test(src) });
   fsx.cpSync(path.join(ROOT, 'code', 'data'), path.join(dir, 'code', 'data'), { recursive: true });
   const saved = { p: process.env.MUSE_PACK, c: process.env.MUSE_CONFIG }; delete process.env.MUSE_PACK; delete process.env.MUSE_CONFIG;
   try {
