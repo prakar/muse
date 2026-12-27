@@ -24,6 +24,8 @@ const script = (label, file, args = []) => ({ label, script: file, args });
 // The registry builder belongs to the active pack (pack.json files.heuristicsBuild); a pack without one has no registry to build.
 const heuristicsStep = go => { const f = require('./pack').current().files.heuristicsBuild; return f ? script(go ? 'Rebuild the registry' : 'Check the registry', path.relative(path.join(ROOT, 'code'), f), go ? [] : ['--check']) : { label: 'No registry', cmd: process.execPath, args: ['-e', "console.log('This pack has no heuristic registry.')"] }; };
 const internal = (label, name, args = []) => ({ label, script: 'muse_ops.js', args: ['_do', name, ...args] });
+// What always follows new or replaced facts, and costs nothing: flag duplicates, store wordplay, rebuild the vectors. One definition, used by every task that extracts, so none can stop short.
+const freeTail = () => [script('Record duplicate flags', 'dedupe.js', ['--apply']), script('Store wordplay', 'wordplay.js', ['--apply']), script('Build vectors', 'search_build.js', [])];
 
 function parseParam(def, raw) {
   const v = raw === undefined || raw === '' ? def.default : raw;
@@ -68,11 +70,13 @@ const TASKS = [
     build: () => [script('File audit', 'inventory.js', ['--check'])] },
   { id: 'vault-sync', area: 'ingest', title: 'Copy the vault in', does: 'Mirror the real vault into the copy Muse indexes (no .git, no .obsidian). Notes deleted from the vault disappear from the copy.', effect: 'writes files', group: 'db', params: [], dry: true,
     build: (p, go, ctx) => { const v = vaultPaths(ctx.env, ctx.home); return [...(go && !fs.existsSync(v.dst) ? [{ label: 'Make the copy folder', cmd: 'mkdir', args: ['-p', v.dst] }] : []), ...(go ? [] : [internal('What would be copied', 'vault-diff', [v.src, v.dst])]), { label: go ? 'Copy the vault' : 'Copy the vault (dry run)', cmd: 'rsync', args: ['-a', '--delete', '--exclude', '.git', '--exclude', '.obsidian', ...(go ? [] : ['-n', '-i']), v.src + '/', v.dst + '/'] }]; } },
-  { id: 'reprocess-edited', area: 'prep', title: 'Re-process edited notes (paid)', does: 'Notes you changed after their facts were extracted: send just those to the model again and replace their facts. Unchanged notes are never touched. The check shows the count and cost; a real run needs the count typed back. A note\'s facts get new ids, so a star on one of them is lost. Afterwards run Flag duplicate facts, Find wordplay and Rebuild search.', effect: 'spends money', group: 'db', dry: true, backup: true, backupAbove: BACKUP_ABOVE, backupNote: 'A real run copies the database first only when it replaces more than ' + BACKUP_ABOVE + ' notes. For a handful, no copy is made and the job report says so.', needs: 'count',
+  { id: 'fetch-vault', area: 'ingest', title: 'Fetch the vault', does: 'On a staging machine (role: staging in muse.yaml), bring the real vault up to date from its git remote with a fast-forward, so the copy step sees notes written elsewhere. The check fetches and lists what would arrive. On a dev machine it does nothing: Obsidian keeps that vault in step.', effect: 'writes files', group: 'db', params: [], dry: true,
+    build: (p, go, ctx) => [internal(go ? 'Fetch the vault' : 'Fetch the vault (dry run)', 'fetch-vault', [go ? 'go' : 'dry', vaultPaths(ctx.env, ctx.home).src])] },
+  { id: 'reprocess-edited', area: 'prep', title: 'Re-process edited notes (paid)', does: 'Notes you changed after their facts were extracted: send just those to the model again and replace their facts. Unchanged notes are never touched. The check shows the count and cost; a real run needs the count typed back. A note\'s facts get new ids, so a star on one of them is lost. Then it flags duplicate facts, stores wordplay and rebuilds search by itself, so nothing else needs running.', effect: 'spends money', group: 'db', dry: true, backup: true, backupAbove: BACKUP_ABOVE, backupNote: 'A real run copies the database first only when it replaces more than ' + BACKUP_ABOVE + ' notes. For a handful, no copy is made and the job report says so.', needs: 'count',
     params: [P('provider', 'enum', 'Model provider', { values: PROVIDERS, default: 'gemini', help: 'Use the provider the facts were first extracted with: a note counts as edited when its current text has no saved answer for this provider.' }), P('ceiling', 'number', 'Spending ceiling, USD', { min: 0.01, max: 100 })],
     build: (p, go) => {
       const opts = ['--edited', '--provider', p.provider, ...(p.ceiling ? ['--ceiling', String(p.ceiling)] : [])];
-      return [internal('Edited notes', 'candidates', ['--edited', '--provider', p.provider]), script(go ? 'Re-extract facts' : 'Re-extract facts (dry run)', 'nuggetizer.js', [...opts, ...(go ? [] : ['--dry-run'])])];
+      return [internal('Edited notes', 'candidates', ['--edited', '--provider', p.provider]), script(go ? 'Re-extract facts' : 'Re-extract facts (dry run)', 'nuggetizer.js', [...opts, ...(go ? [] : ['--dry-run'])]), ...(go ? freeTail() : [])];
     },
     expectValue: (p, ctx) => { try { return I.candidates({ dbPath: ctx.dbPath, args: ['--edited', '--provider', p.provider], env: ctx.env, home: ctx.home, log: () => {} }); } catch (e) { throw bad(e.message); } } },
   { id: 'index', area: 'ingest', title: 'Index the vault', does: 'Read the vault copy into vault.db: only what changed (default) or everything.', effect: 'writes DB', group: 'db', dry: true, safe: 'only adds and updates notes from the vault, which can be read in again; the indexer takes its own copy before it removes notes',
@@ -120,13 +124,13 @@ const TASKS = [
     build: p => [script('Build vectors', 'search_build.js', p.noEmbed ? ['--no-embed'] : [])] },
   { id: 'ollama-start', area: 'dev', title: 'Start the embedding server (Ollama)', does: 'Search by meaning needs Ollama running on this machine. If it is not answering, start it (no sudo; it keeps running after the job ends) and check the embedding model is installed. If it already runs, only says so.', effect: 'starts a program', group: null, params: [],
     build: () => [internal('Start Ollama', 'ollama-start')] },
-  { id: 'refresh', area: 'ingest', title: 'Bring Muse up to date', does: 'Copy the vault in, index what changed, then count the new notes waiting and the notes you have edited, and estimate the cost. Stops before anything paid.', effect: 'writes DB', group: 'db', dry: true, safe: 'copies files, then indexes; the indexer takes its own copy before it removes notes', params: [],
-    build: (p, go, ctx) => [...byId('vault-sync').build({}, go, ctx), ...byId('index').build({ mode: 'diff' }, go, ctx), internal('Notes waiting', 'candidates', ['--all']), internal('Edited notes waiting', 'candidates', ['--edited']), script('Estimate the cost', 'nuggetizer.js', ['--all', '--dry-run'])] },
+  { id: 'refresh', area: 'ingest', title: 'Bring Muse up to date', does: 'On a staging machine, fetch the vault first. Then copy the vault in, index what changed, then count the new notes waiting and the notes you have edited, and estimate the cost. Stops before anything paid.', effect: 'writes DB', group: 'db', dry: true, safe: 'copies files, then indexes; the indexer takes its own copy before it removes notes', params: [],
+    build: (p, go, ctx) => [...byId('fetch-vault').build({}, go, ctx), ...byId('vault-sync').build({}, go, ctx), ...byId('index').build({ mode: 'diff' }, go, ctx), internal('Notes waiting', 'candidates', ['--all']), internal('Edited notes waiting', 'candidates', ['--edited']), script('Estimate the cost', 'nuggetizer.js', ['--all', '--dry-run'])] },
   { id: 'refresh-process', area: 'prep', title: 'Process what is waiting (paid)', does: 'Extract facts from every pending note, then flag duplicates, store wordplay, rebuild search. Needs the pending count typed back.', effect: 'spends money', group: 'db', dry: true, safe: 'fills notes that have no facts yet, then rebuilds flags, wordplay and the search index; nothing existing is replaced', needs: 'count',
     params: [P('provider', 'enum', 'Model provider', { values: PROVIDERS, default: 'gemini' }), P('ceiling', 'number', 'Spending ceiling, USD', { min: 0.01, max: 100 })],
     build: (p, go) => {
       const opts = ['--provider', p.provider, ...(p.ceiling ? ['--ceiling', String(p.ceiling)] : [])];
-      return go ? [internal('Notes to process', 'candidates', ['--all']), script('Extract facts', 'nuggetizer.js', ['--all', ...opts]), script('Record duplicate flags', 'dedupe.js', ['--apply']), script('Store wordplay', 'wordplay.js', ['--apply']), script('Build vectors', 'search_build.js', [])]
+      return go ? [internal('Notes to process', 'candidates', ['--all']), script('Extract facts', 'nuggetizer.js', ['--all', ...opts]), ...freeTail()]
         : [internal('Notes to process', 'candidates', ['--all']), script('Extract facts (dry run)', 'nuggetizer.js', ['--all', '--dry-run', ...opts]), script('Duplicate report', 'dedupe.js', []), script('Wordplay report', 'wordplay.js', [])];
     },
     expectValue: (p, ctx) => I.candidates({ dbPath: ctx.dbPath, args: ['--all'], log: () => {} }) },
@@ -176,14 +180,14 @@ const FLOWS = {
     hint: 'For an install that is already set up: bring in new notes, process them, and see them in Muse.',
     groups: [
       { id: 'routine', title: 'Your routine', hint: 'After you add notes in Obsidian, daily or weekly.', ordered: true, steps: [
-        { task: 'refresh', why: 'Copies the vault in, indexes what changed, then counts the new notes waiting and the notes you have edited, and estimates the cost. Stops before anything paid.' },
+        { task: 'refresh', why: 'On a staging machine it fetches the vault first. Then it copies the vault in, indexes what changed, then counts the new notes waiting and the notes you have edited, and estimates the cost. Stops before anything paid.' },
         { task: 'refresh-process', why: 'Only if notes are waiting. Extracts facts, flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
-        { task: 'reprocess-edited', why: 'Only if the check above found edited notes. Re-sends just those, never the unchanged ones. Paid; you type the count back.' },
+        { task: 'reprocess-edited', why: 'Only if the check above found edited notes. Re-sends just those, never the unchanged ones, then flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
         { note: 'restart', title: 'Restart Muse', why: 'Muse loads its facts when it starts, so new ones appear after a restart: run `muse restart`. This page tells you when it is behind the database.' }] },
       { id: 'sometimes', title: 'Now and then', hint: 'Useful, but not part of every round.', tasks: ['backup', 'find-notes', 'private-scan', 'ollama-start'] },
       { id: 'update', title: 'After an update', hint: 'When you have deployed new code.', tasks: ['migrate', 'search-build', 'heuristics'] },
       { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['backups-prune', 'tidy-runtime', 'restore', 'clean-leftovers', 'check', 'audit'] },
-      { id: 'pieces', title: 'Individual steps', hint: 'The parts of the routine, one at a time, for options such as redo or a single note.', collapsed: true, tasks: ['vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay'] }]
+      { id: 'pieces', title: 'Individual steps', hint: 'The parts of the routine, one at a time, for options such as redo or a single note.', collapsed: true, tasks: ['fetch-vault', 'vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay'] }]
   }
 };
 FLOWS.tags = {

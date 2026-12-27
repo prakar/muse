@@ -101,6 +101,34 @@ function vaultDiff({ src, dst, log = console.log }) {
   return { new: nw.length, changed: ch.length, gone: gone.length, same };
 }
 
+// FETCH THE VAULT. On a staging machine (see machine_role.js) the real vault is a git checkout that nothing else keeps current, so the first step of an update brings it up to date
+// with its remote: fetch, then a fast-forward only (never a merge, never a force). A dry run fetches (it only updates remote-tracking refs) and lists what would arrive.
+// On a dev machine it does nothing: Obsidian keeps the vault in step there. It refuses, with the reason, rather than guess: no checkout, no upstream, or local commits the remote lacks.
+function fetchVault({ src, go = false, role = null, env = process.env, log = console.log, timeoutMs = 120000 }) {
+  const r = role || require('./machine_role').machineRole({ env });
+  if (r.role !== 'staging') { log(`Skipped: this machine's role is "${r.role}" (${r.source}); Obsidian keeps the vault in step here. A machine with no Obsidian sets role: staging in muse.yaml.`); return { skipped: true, role: r.role }; }
+  const { spawnSync } = require('child_process');
+  const git = args => { const o = spawnSync('git', ['-C', src, ...args], { encoding: 'utf8', timeout: timeoutMs, env: Object.assign({}, env, { GIT_TERMINAL_PROMPT: '0' }) }); if (o.error) throw new Error('git could not run: ' + o.error.message); return o; };
+  const lines = o => String(o.stdout || '').split('\n').filter(Boolean);
+  if (git(['rev-parse', '--show-toplevel']).status !== 0) throw new Error(`${src} is not inside a git checkout, so there is nothing to fetch.`);
+  const up = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']); if (up.status !== 0) throw new Error('The vault checkout has no upstream branch to fetch from. Set one with: git branch --set-upstream-to=origin/<branch>');
+  const upstream = String(up.stdout).trim();
+  const f = git(['fetch', '--quiet']); if (f.status !== 0) throw new Error('git fetch failed: ' + String(f.stderr || '').trim().slice(0, 300));
+  const ahead = lines(git(['log', '--oneline', '@{u}..HEAD']));
+  if (ahead.length) throw new Error(`The vault checkout has ${ahead.length} commit(s) that ${upstream} does not have, so a fast-forward is not possible. Push or resolve them in ${src}, then run this again.`);
+  const incoming = lines(git(['log', '--oneline', 'HEAD..@{u}']));
+  const dirty = lines(git(['status', '--porcelain', '--untracked-files=no'])).length;
+  if (dirty) log(`Note: ${dirty} tracked file(s) in the vault checkout have local changes; they are left as they are.`);
+  if (!incoming.length) { log(`The vault is up to date with ${upstream}: nothing to fetch.`); return { skipped: false, incoming: 0 }; }
+  if (!go) {
+    log(`A real run would bring in ${incoming.length} commit(s) from ${upstream}:`); incoming.slice(0, 5).forEach(l => log('  ' + l)); if (incoming.length > 5) log(`  and ${incoming.length - 5} more`);
+    return { skipped: false, incoming: incoming.length };
+  }
+  const m = git(['merge', '--ff-only', '--quiet', '@{u}']); if (m.status !== 0) throw new Error('The fast-forward failed: ' + String(m.stderr || m.stdout || '').trim().slice(0, 300));
+  log(`Fetched ${incoming.length} commit(s) from ${upstream}; the vault is now at ${String(git(['rev-parse', '--short', 'HEAD']).stdout).trim()}.`);
+  return { skipped: false, incoming: incoming.length };
+}
+
 // The notes a nuggetize run with these arguments would actually process: the script's own selection, so the number a person confirms is the number it will do.
 function candidates({ dbPath, args = [], log = console.log, env = process.env, home = process.env.QUARRY_HOME }) {
   const N = require('../nuggetizer'), db = openRead(dbPath), edited = args.includes('--edited');
@@ -185,4 +213,4 @@ async function ollamaStart({ url = process.env.OLLAMA_URL || 'http://127.0.0.1:1
 
 function pending({ dbPath, version, log = console.log }) { const n = pendingNotes(dbPath, version); log(`Pending notes: ${n}`); return n; }
 
-module.exports = { stamp, setupState, vaultDiff, candidates, waiting, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, prune, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };
+module.exports = { stamp, setupState, vaultDiff, fetchVault, candidates, waiting, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, prune, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };
