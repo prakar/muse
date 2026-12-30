@@ -49,12 +49,11 @@ test('guide: active, installed-not-active and missing each say the right thing; 
   assert.strictEqual(slug('  Café Owner!! '), 'caf-owner'); assert.strictEqual(slug('???'), 'my-field');
 });
 
-test('the picker lives in Admin (first tab), not in Help, and /api/meta carries the catalogue and where the choice comes from', () => {
+test('the picker lives in Admin (the Profile tile), not in Help, and /api/meta carries the catalogue and where the choice comes from', () => {
   const help = fs.readFileSync(path.join(ROOT, 'code', 'muse_ui', 'js', 'views', 'help.mjs'), 'utf8');
   assert.ok(!/pack_guide|profileSection|catalogue/.test(help), 'Help no longer holds the picker');
-  const tasks = fs.readFileSync(path.join(ROOT, 'code', 'muse_ui', 'js', 'views', 'admin_tasks.mjs'), 'utf8');
-  assert.ok(tasks.indexOf("label: 'Profile'") > 0 && tasks.indexOf("label: 'Profile'") < tasks.indexOf("label: 'Ongoing maintenance'"), 'Profile comes before Ongoing maintenance');
-  assert.ok(tasks.indexOf("label: 'Ongoing maintenance'") < tasks.indexOf("label: 'Initial setup'") && tasks.indexOf("label: 'Initial setup'") < tasks.indexOf("label: 'Tags'"));
+  const tile = require('../code/lib/ops_catalogue').TILES.find(t => t.id === 'profile');
+  assert.ok(tile && tile.page === 'profile', 'the picker is the Profile tile of Admin');
   const srv = fs.readFileSync(path.join(ROOT, 'code', 'lib', 'muse_server.js'), 'utf8');
   assert.ok(/catalogue: Pack\.catalogue\(\), source: Pack\.source\(\)/.test(srv));
 });

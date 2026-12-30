@@ -150,7 +150,7 @@ const describe = t => ({ id: t.id, area: t.area, title: t.title, does: t.does, e
 // The order a person works in, for the two situations Admin serves. The server owns this, so the page, the CLI and any bot calling the API all see the same order; a front
 // door only draws it. A step is { task, why } or { note, ... } for something done outside Admin. A group with `ordered` is numbered 1, 2, 3. A task may appear in more than
 // one place. Every task that is not shown elsewhere on the page must appear in the Ongoing view (test/muse_ops.test.js checks), so a new task cannot vanish from Admin.
-const ON_PAGE = ['status', 'drift', 'tag', 'tag-writeback', 'tag-decide'];   // shown elsewhere on the page: the status strip, the drift button, the Tags tab   // shown as the status strip and the drift button, not as task cards
+const ON_PAGE = ['status', 'drift', 'tag-decide', 'refresh', 'refresh-process', 'reprocess-edited'];   // shown elsewhere on the page, not as a task card: the status strip, the drift button in Dev tools, the tag review list, and the three that Run now and the daily update do for you
 const FLOWS = {
   setup: {
     id: 'setup', title: 'Initial setup',
@@ -163,20 +163,6 @@ const FLOWS = {
       { task: 'refresh-process', why: 'Then everything waiting, plus duplicate flags, wordplay and the search index. Paid; you type the count back.' },
       { task: 'heuristics', why: 'Checks the heuristic registry against its source.' },
       { task: 'backup', why: 'A first safety copy of the finished database.' }] }]
-  },
-  ongoing: {
-    id: 'ongoing', title: 'Ongoing maintenance',
-    hint: 'For an install that is already set up: bring in new notes, process them, and see them in Muse.',
-    groups: [
-      { id: 'routine', title: 'Your routine', hint: 'After you add notes in Obsidian, daily or weekly.', ordered: true, steps: [
-        { task: 'refresh', why: 'On a staging machine it fetches the vault first. Then it copies the vault in, indexes what changed, then counts the new notes waiting and the notes you have edited, and estimates the cost. Stops before anything paid.' },
-        { task: 'refresh-process', why: 'Only if notes are waiting. Extracts facts, flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
-        { task: 'reprocess-edited', why: 'Only if the check above found edited notes. Re-sends just those, never the unchanged ones, then flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
-        { note: 'restart', title: 'Restart Muse', why: 'Muse loads its facts when it starts, so new ones appear after a restart: run `muse restart`. This page tells you when it is behind the database.' }] },
-      { id: 'sometimes', title: 'Now and then', hint: 'Useful, but not part of every round.', tasks: ['backup', 'find-notes', 'ollama-start'] },
-      { id: 'update', title: 'After an update', hint: 'When you have deployed new code.', tasks: ['migrate', 'search-build', 'heuristics'] },
-      { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['tidy', 'restore', 'check', 'audit'] },
-      { id: 'pieces', title: 'Individual steps', hint: 'The parts of the routine, one at a time, for options such as redo or a single note.', collapsed: true, tasks: ['fetch-vault', 'vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay'] }]
   }
 };
 FLOWS.tags = {
@@ -187,7 +173,19 @@ FLOWS.tags = {
     { note: 'review-tags', title: 'Review the new tags', why: 'Accept, reject, or use a tag you already have. Decisions are queued, then applied together. Tags already in your vocabulary need no review.' },
     { task: 'tag-writeback', why: 'Adds the approved tags to your real notes (dry run first). Then run Bring Muse up to date, so Muse sees them.' }] }]
 };
-const catalogue = () => ({ areas: AREAS.map(([id, title]) => ({ id, title })), tasks: TASKS.map(describe), onPage: ON_PAGE, flows: FLOWS });
+// The tiles of the Admin page: one per concern, so a person sees a handful of things and not a list of tasks. The server owns the grouping (like the flows), so the page, `muse ops`
+// and anything calling the API see the same buckets. A tile lists `tasks` (drawn as task cards), or draws a `flow` (an ordered recipe), or is a panel the page supplies (`page`).
+// A task is in exactly one tile's `tasks`, or is in ON_PAGE (test/muse_ops.test.js checks), so a new task cannot vanish from Admin. `when: 'empty'`: shown only on an install with no database.
+const TILES = [
+  { id: 'safe', title: 'Keep safe', hint: 'Back up the database, restore a backup, tidy old files, and recover the database after an update.', tasks: ['backup', 'tidy', 'restore', 'migrate'] },
+  { id: 'tags', title: 'Tags', hint: 'New tags wait here for your decision before anything reaches your notes.', flow: 'tags', tasks: ['tag', 'tag-writeback'] },
+  { id: 'profile', title: 'Profile', hint: 'Which profile this copy of Muse runs, and the ones installed.', page: 'profile', tasks: [] },
+  { id: 'steps', title: 'Single steps', hint: 'The parts of the daily update, one at a time: for a redo, one note, or a part that stopped.', tasks: ['fetch-vault', 'vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay', 'search-build', 'ollama-start'] },
+  { id: 'reports', title: 'Reports', hint: 'Counts, database, money, your saved files and the server.', page: 'reports', tasks: [] },
+  { id: 'dev', title: 'Dev tools', hint: 'Checks for whoever changes the code.', tasks: ['check', 'audit', 'find-notes', 'heuristics'] },
+  { id: 'setup', title: 'Initial setup', hint: 'A new install: a vault and no database yet. Do these once, in order.', flow: 'setup', tasks: [], when: 'empty' }
+];
+const catalogue = () => ({ areas: AREAS.map(([id, title]) => ({ id, title })), tasks: TASKS.map(describe), onPage: ON_PAGE, flows: FLOWS, tiles: TILES });
 
 // Validate and plan. Returns { task, params, go, dry, effect, group, steps } or throws an Error with userError set.
 function plan(id, rawParams = {}, { go = false, expect = null, ctx }) {
@@ -210,4 +208,4 @@ function plan(id, rawParams = {}, { go = false, expect = null, ctx }) {
   return { task: t.id, params: p, go: !!go, dry: !!t.dry && !go, effect: t.effect, group: t.group, steps: [...pre, ...t.build(p, !!go, ctx)] };
 }
 
-module.exports = { TASKS, TASK, AREAS, FLOWS, ON_PAGE, catalogue, plan, describe, bad, ROOT };
+module.exports = { TASKS, TASK, AREAS, FLOWS, TILES, ON_PAGE, catalogue, plan, describe, bad, ROOT };

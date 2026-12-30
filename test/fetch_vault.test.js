@@ -74,5 +74,5 @@ test('the update tasks: refresh starts with the fetch step, and re-processing ed
   const real = Cat.TASK.get('reprocess-edited').build({ provider: 'gemini' }, true, ctx).map(s => s.label), dry = Cat.TASK.get('reprocess-edited').build({ provider: 'gemini' }, false, ctx).map(s => s.label);
   assert.deepStrictEqual(real.slice(-3), tail, 'a real re-process no longer stops after extraction'); assert.ok(!dry.some(l => tail.includes(l)), 'the check stays a check');
   assert.deepStrictEqual(Cat.TASK.get('refresh-process').build({ provider: 'gemini' }, true, ctx).map(s => s.label).slice(-3), tail, 'one definition for both');
-  assert.ok(Cat.catalogue().flows.ongoing.groups.some(g => (g.tasks || []).includes('fetch-vault')), 'the new task is reachable from the Admin page');
+  assert.ok(Cat.catalogue().tiles.some(t => t.tasks.includes('fetch-vault')), 'the new task is reachable from the Admin page');
 });

@@ -3,7 +3,7 @@ import { Button } from '../components/button.mjs';
 import { build } from '../router.mjs';
 
 // The update board: the first thing Admin shows. It reports what the daily update last decided, lists what needs your OK, and keeps two overrides: Run now and Pause.
-// Everything else on the page is under "Advanced". The server holds every rule (the ceiling, the bulk guard, the quiet period); this file only draws and asks.
+// Everything else on the page is in the tiles under it. The server holds every rule (the ceiling, the bulk guard, the quiet period); this file only draws and asks.
 const HEADLINE = { current: 'Muse is up to date.', waiting: 'Notes are waiting; the update starts when they stop changing.', 'needs-you': 'Some notes need your OK before anything is paid for.', paused: 'Updates are paused.', blocked: 'The last update could not run.', busy: 'Update running\u2026' };
 const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 

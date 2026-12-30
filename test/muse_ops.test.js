@@ -149,14 +149,19 @@ test('ops endpoints: the same jobs over HTTP, behind the X-Muse header, with cle
   } finally { srv.close(); }
 });
 
-test('the catalogue places every task in the Ongoing view, every step in a flow is a real task, and each flow reads in a sensible order', () => {
-  const ids = new Set(Cat.TASKS.map(t => t.id)), c = Cat.catalogue(), placed = id => c.flows.ongoing.groups.some(g => (g.tasks || []).includes(id) || (g.steps || []).some(s => s.task === id));
-  for (const f of Object.values(c.flows)) for (const g of f.groups) { for (const t of (g.tasks || [])) assert.ok(ids.has(t), 'unknown task ' + t); for (const s of (g.steps || [])) assert.ok(s.note || ids.has(s.task), 'unknown step ' + s.task); }
-  assert.deepStrictEqual([...ids].filter(id => !placed(id) && !c.onPage.includes(id)), [], 'no task can disappear from the page');
+test('the catalogue places every task in exactly one tile or on the page, every step in a flow is a real task, and the setup flow reads in a sensible order', () => {
+  const ids = new Set(Cat.TASKS.map(t => t.id)), c = Cat.catalogue(), inTile = new Map();
+  for (const t of c.tiles) { for (const id of t.tasks) { assert.ok(ids.has(id), 'unknown task ' + id); inTile.set(id, (inTile.get(id) || 0) + 1); } if (t.flow) assert.ok(c.flows[t.flow], 'the tile ' + t.id + ' names a flow that exists'); }
+  assert.deepStrictEqual([...inTile].filter(([, k]) => k > 1).map(([id]) => id), [], 'no task is in two tiles');
+  for (const id of c.onPage) assert.ok(ids.has(id) && !inTile.has(id), id + ' is shown elsewhere on the page, so it is not also in a tile');
+  assert.deepStrictEqual([...ids].filter(id => !inTile.has(id) && !c.onPage.includes(id)), [], 'no task can disappear from the page');
+  for (const f of Object.values(c.flows)) for (const g of f.groups) for (const s of (g.steps || [])) assert.ok(s.note || ids.has(s.task), 'unknown step ' + s.task);
+  assert.deepStrictEqual(c.tiles.map(t => t.id), ['safe', 'tags', 'profile', 'steps', 'reports', 'dev', 'setup'], 'the tiles, in the order the page draws them');
+  assert.deepStrictEqual(['refresh', 'refresh-process', 'reprocess-edited'].filter(id => !c.onPage.includes(id)), [], 'the update itself belongs to the board: Run now and the daily timer do these three');
   const setup = c.flows.setup.groups[0].steps.map(s => s.task);
   assert.ok(setup.indexOf('migrate') < setup.indexOf('vault-sync') && setup.indexOf('vault-sync') < setup.indexOf('index') && setup.indexOf('index') < setup.indexOf('nuggetize') && setup.indexOf('nuggetize') < setup.indexOf('refresh-process'), 'a new install runs: database, copy, index, trial, the rest');
   assert.ok(!ids.has('private-scan') && !setup.includes('private-scan'), 'the private scan is retired: the quarry_exclude property replaced it');
-  const routine = c.flows.ongoing.groups[0].steps; assert.deepStrictEqual(routine.map(s => s.task || s.note), ['refresh', 'refresh-process', 'reprocess-edited', 'restart'], 'the weekly routine: bring in, process, re-process edited (its own step), restart');
+  for (const old of ['backups-prune', 'tidy-runtime', 'clean-leftovers']) assert.ok(!ids.has(old), old + ' is merged into tidy');
 });
 
 test('setup state: no database is "setup"; a database with notes and facts is "ongoing"; done marks follow what is in the database', () => {

@@ -66,7 +66,7 @@ export async function tagsSection({ api, onDone = null }) {
   async function load() {
     let t; try { t = await api.adminTags({ page, size, filter, q }); } catch (e) { section.replaceChildren(h('p', { class: 'empty empty--error', text: 'Could not read the waiting tags: ' + e.message })); return; }
     if (!t.available) { section.replaceChildren(h('p', { class: 'empty', text: 'The tag tables are not in this database yet. Run “Create or update the database” in Ongoing maintenance first.' })); return; }
-    data = t; head.textContent = n(t.untagged) + ' notes have no tags. ' + n(t.approvedUnwritten) + ' notes have approved tags not yet written into your notes. ' + n(t.total) + ' new tags are waiting' + (t.matching !== t.total ? ', ' + n(t.matching) + ' match this filter' : '') + '.';
+    data = t; section.tagsWaiting = t.total; head.textContent = n(t.untagged) + ' notes have no tags. ' + n(t.approvedUnwritten) + ' notes have approved tags not yet written into your notes. ' + n(t.total) + ' new tags are waiting' + (t.matching !== t.total ? ', ' + n(t.matching) + ' match this filter' : '') + '.';
     drawBar(); drawList(); drawFoot();
   }
   async function applyAll() {

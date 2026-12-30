@@ -12,6 +12,8 @@ const stubApi = calls => ({
 });
 const store = { get: () => ({ meta: { version: 'nug-v6', notes: 6000, burrs: 55989, wordplay: 10, wordplayState: 'ok', wordplayKinds: [{ kind: 'homophone', n: 42 }] }, marks: { use: 3 } }) };
 const text = n => n.textContent.replace(/\s+/g, ' ');
+// Admin's tiles open a sheet when tapped: find the tile by its title and press it (the mini DOM has no <dialog> methods, so the sheet is given its open attribute instead).
+const tapTile = (node, title) => { const b = D.all(node, e => e.tag === 'button' && String(e.className || '').split(' ').includes('cartouche') && text(e).startsWith(title))[0]; assert.ok(b, 'a tile named ' + title); (b.listeners.click || []).forEach(f => f({ target: b })); };
 
 test('screens: Home keeps Facts and Wordplay on screen together, whichever is chosen', async () => {
   D.install(); const { homeView } = await imp('views/home.mjs'), { parse } = await imp('router.mjs'), calls = [];
@@ -66,23 +68,25 @@ test('screens: Results holds the order controls, every kind shows (no More fold,
   ({ node } = await run('#/?shelf=veins')); assert.ok(/Start over/.test(text(zone(node, 'facts'))));
 });
 
-test('screens: Admin shows the status read-only, and In focus with nothing chosen points to Home', async () => {
-  D.install(); const { adminView } = await imp('views/admin.mjs'), { stickView } = await imp('views/stick.mjs'), { parse } = await imp('router.mjs');
+test('screens: Admin shows the status strip and a tile per concern, each opening its sheet with the cards, the reports or the output, and In focus with nothing chosen points to Home', async () => {
+  D.install(); const { adminView } = await imp('views/admin.mjs'), { stickView } = await imp('views/stick.mjs'), { parse } = await imp('router.mjs'), Cat = require('../code/lib/ops_catalogue');
   const status = { counts: { notes: 6929, version: 'nug-v6', byVersion: [{ version: 'nug-v6', n: 56559 }], pending: 12, dupes: [{ status: 'dup', n: 1604 }], wordplay: [{ kind: 'homophone', n: 42 }] },
     database: { path: 'vault.db', bytes: 177954816, at: '2026-10-28T12:00:00Z', migrations: { n: 14, last: 'M014' }, backups: [{ name: 'vault.db.bak-1', bytes: 22536192, at: '2026-10-22T17:41:00Z' }], backupBytes: 22536192 },
     money: { spent: 7.99, ceiling: 10, lastCall: '2026-10-27T13:53:00Z', lastRun: { kind: 'nuggetize', started_at: '2026-10-27T12:16:00Z', finished_at: null } },
     files: [{ file: 'muse-marks.jsonl', what: 'Your stars.', bytes: 2048, at: '2026-10-30T10:00:00Z' }, { file: 'muse-events.jsonl', what: 'Usage.', bytes: null, at: null }], leftovers: [{ name: 'vault.db-journal.stale-1', bytes: 12824, at: '2026-10-24T12:59:00Z' }],
     server: { version: 'nug-v6', port: 3005, pid: 1, node: 'v24', upSeconds: 4000, search: { meaning: { ready: true } } } };
-  const a = await adminView({ api: { ...stubApi([]), adminStatus: async () => status, adminDrift: async () => ({ ok: true, problems: [], warnings: [] }), adminOps: async () => ({ flows: require('../code/lib/ops_catalogue').FLOWS, onPage: ['status', 'drift'], areas: [{ id: 'status', title: 'Status and checks' }, { id: 'ingest', title: 'Bring the vault in' }, { id: 'prep', title: 'Pre-processing' }], pending: 12, backups: ['vault.db.bak-1'], tasks: [
-    { id: 'status', area: 'status', title: 'Counts and health', does: 'Counts.', effect: 'read-only', dry: false, params: [] },
-    { id: 'index', area: 'ingest', title: 'Index the vault', does: 'Read the vault copy.', effect: 'writes DB', dry: true, backup: true, params: [{ name: 'mode', type: 'enum', values: ['diff', 'full'], default: 'diff', label: 'What to index' }] },
-    { id: 'nuggetize', area: 'prep', title: 'Extract facts (paid)', does: 'Send notes.', effect: 'spends money', dry: true, needs: 'count', backup: true, params: [{ name: 'limit', type: 'int', min: 1, max: 5000, default: 20, label: 'How many' }] }] }), adminJobs: async () => ({ jobs: [] }) }, store }), at = text(a.node);
-  assert.ok(/Index the vault/.test(at) && /Writes the database/.test(at) && /Spends money/.test(at) && /Check first/.test(at) && !/Do it for real/.test(at) && !/Counts and health/.test(at), 'actions come from the catalogue; the real run waits for a check');
-  assert.ok(/Notes ready to process right now: 12/.test(at) && /backs up the database first/.test(at));
-  assert.ok(/56,559/.test(at) && /170\.\d MB|169\.\d MB/.test(at) && /\$7\.99/.test(at) && /80%/.test(at) && /missing/.test(at) && /Leftovers/.test(at) && /Run drift check/.test(at) && /Reads only|Writes the database/.test(at) && at.indexOf('Run drift check') < at.indexOf('Counts'), 'actions come before the reports');
-  assert.ok(/6,929/.test(at) && /12 waiting/.test(at) && /Nothing has run yet/.test(at) && /Recent jobs/.test(at), 'the status strip and the output panel are on the page');
+  const a = await adminView({ api: { ...stubApi([]), adminStatus: async () => status, adminDrift: async () => ({ ok: true, problems: [], warnings: [] }), adminOps: async () => ({ ...Cat.catalogue(), pending: 12, backups: ['vault.db.bak-1'], setup: { suggested: 'ongoing', done: {} } }), adminJobs: async () => ({ jobs: [] }) }, store }), at = text(a.node);
   const cls = c => D.all(a.node, e => String(e.className || '').split(' ').includes(c)).length;
-  assert.strictEqual(cls('statusbar'), 1); assert.strictEqual(cls('admin__output'), 1); assert.strictEqual(cls('flow__group'), 2, 'only groups with something in them are drawn: the routine (just its restart step here) and the parts, collapsed'); assert.ok(/Ongoing maintenance/.test(at) && /Initial setup/.test(at), 'both modes are offered');
+  assert.ok(/6,929/.test(at) && /12 waiting/.test(at), 'the status strip is on the page'); assert.strictEqual(cls('statusbar'), 1);
+  assert.strictEqual(cls('cartouche'), 5, 'five tiles on a set-up install: Keep safe, Tags, Single steps, Reports, Dev tools (Profile needs the profile catalogue from the server, which this stub lacks)'); assert.ok(!/Initial setup/.test(at), 'Initial setup is only for an install with no database');
+  assert.ok(/Keep safe/.test(at) && /backed up 22 Oct/.test(at) && /1 leftover to tidy/.test(at) && /Single steps/.test(at) && /Reports/.test(at) && /Dev tools/.test(at), 'each tile says one thing at a glance');
+  assert.ok(!/Index the vault|Run drift check|Nothing has run yet/.test(at), 'nothing is open until a tile is tapped: no accordion, no task list on the landing page');
+  tapTile(a.node, 'Single steps'); const steps = text(a.node);
+  assert.ok(/Index the vault/.test(steps) && /Writes the database/.test(steps) && /Spends money/.test(steps) && /Check first/.test(steps) && !/Do it for real/.test(steps) && !/Counts and health/.test(steps), 'the cards come from the catalogue; the real run waits for a check');
+  assert.ok(/Notes ready to process right now: 12/.test(steps) && /database first/.test(steps) && /Nothing has run yet/.test(steps) && /Recent jobs/.test(steps), 'the sheet holds the pending count and the output panel');
+  tapTile(a.node, 'Reports'); const rep = text(a.node);
+  assert.ok(/56,559/.test(rep) && /170\.\d MB|169\.\d MB/.test(rep) && /\$7\.99/.test(rep) && /80%/.test(rep) && /missing/.test(rep) && /Leftovers/.test(rep), 'the Reports tile opens the counts, database, money, files and server');
+  tapTile(a.node, 'Dev tools'); assert.ok(/Run drift check/.test(text(a.node)) && /Full test run/.test(text(a.node)), 'Dev tools opens the drift check and the developer tasks');
   const bad = await adminView({ api: { adminStatus: async () => { throw new Error('nope'); } }, store }); assert.ok(/Could not read the status: nope/.test(text(bad.node)));
   const s = await stickView({ route: parse('#/stick'), api: stubApi([]), nav: {}, actions: {} }); assert.ok(/Nothing in focus yet/.test(text(s.node)) && D.all(s.node, e => e.tag === 'a' && e.attrs.href === '#/').length === 1);
 });
@@ -104,48 +108,53 @@ test('screens: the word chips on a Home fact card are links to that word', async
   assert.ok(D.all(node, e => e.tag === 'a' && e.attrs.href === '#/set/jammu?from=home').length >= 1, 'a hook chip links to its set page');
 });
 
-test('screens: Admin draws the catalogue\'s own order in two modes, numbers the routine, and never loses a task', async () => {
-  D.install(); const { planFlow, suggestedMode } = await imp('views/admin_tasks.mjs'), Cat = require('../code/lib/ops_catalogue'), cat = Cat.catalogue();
-  const ongoing = planFlow(cat, 'ongoing'), by = Object.fromEntries(ongoing.groups.map(g => [g.id, g]));
-  assert.deepStrictEqual(ongoing.groups.map(g => g.id), ['routine', 'sometimes', 'update', 'care', 'pieces'], 'the routine first, the parts last');
-  assert.deepStrictEqual(by.routine.items.map(i => i.task ? i.task.id : i.note), ['refresh', 'refresh-process', 'reprocess-edited', 'restart']); assert.strictEqual(by.routine.ordered, true); assert.strictEqual(by.pieces.collapsed, true);
-  const shown = new Set(ongoing.groups.flatMap(g => g.items.filter(i => i.task).map(i => i.task.id)));
-  assert.deepStrictEqual(Cat.TASKS.map(t => t.id).filter(id => !shown.has(id) && !cat.onPage.includes(id)), [], 'every task not shown elsewhere is on the page');
+test('screens: Admin draws the catalogue\'s tiles in the server\'s order, the flows keep theirs, and a task no tile places still appears under More', async () => {
+  D.install(); const { planFlow, planTiles, suggestedMode } = await imp('views/admin_tasks.mjs'), Cat = require('../code/lib/ops_catalogue'), cat = Cat.catalogue();
+  assert.deepStrictEqual(planTiles(cat).map(t => t.id), ['safe', 'tags', 'profile', 'steps', 'reports', 'dev'], 'six tiles; Initial setup only on an empty install');
+  assert.strictEqual(planTiles(cat, { empty: true }).at(-1).id, 'setup');
+  const by = Object.fromEntries(planTiles(cat).map(t => [t.id, t]));
+  assert.deepStrictEqual(by.safe.tasks.map(t => t.id), ['backup', 'tidy', 'restore', 'migrate']);
+  assert.deepStrictEqual(by.steps.tasks.map(t => t.id), ['fetch-vault', 'vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay', 'search-build', 'ollama-start']);
+  assert.deepStrictEqual(by.dev.tasks.map(t => t.id), ['check', 'audit', 'find-notes', 'heuristics']);
+  const shown = new Set(planTiles(cat).flatMap(t => t.tasks.map(x => x.id)));
+  assert.deepStrictEqual(Cat.TASKS.map(t => t.id).filter(id => !shown.has(id) && !cat.onPage.includes(id)), [], 'every task not shown elsewhere is in a tile');
   const setup = planFlow(cat, 'setup'); assert.deepStrictEqual(setup.groups[0].items.map(i => i.task.id), ['migrate', 'vault-sync', 'index', 'nuggetize', 'refresh-process', 'heuristics', 'backup']);
   const grown = { ...cat, tasks: [...cat.tasks, { id: 'mystery', area: 'brand-new', title: 'Mystery', params: [] }] };
-  assert.deepStrictEqual(planFlow(grown, 'ongoing').groups.at(-1).items.map(i => i.task.id), ['mystery'], 'a task no flow places still appears, under More');
-  assert.strictEqual(planFlow({ tasks: [] }, 'ongoing'), null, 'no order from the server, no plan');
+  assert.deepStrictEqual(planTiles(grown).at(-1).tasks.map(t => t.id), ['mystery'], 'a task no tile places still appears, in a More tile'); assert.strictEqual(planTiles(grown).at(-1).id, 'more');
+  assert.strictEqual(planFlow({ tasks: [] }, 'setup'), null, 'no order from the server, no plan');
   assert.strictEqual(suggestedMode({ setup: { suggested: 'setup' } }), 'setup'); assert.strictEqual(suggestedMode({}), 'ongoing');
 });
 
-test('screens: Admin opens on Initial setup for an install without notes and facts, numbers the steps, marks what is done, and shows when Muse is behind the database', async () => {
+test('screens: Initial setup is a tile only on an install without notes and facts: it numbers the steps, marks what is done, and Muse being behind the database shows under the board', async () => {
   D.install(); const { adminView } = await imp('views/admin.mjs'), Cat = require('../code/lib/ops_catalogue');
   const status = { counts: { notes: 3, version: 'nug-v6', byVersion: [], pending: 3, dupes: [], wordplay: [] }, database: { path: 'vault.db', bytes: 1000, at: null, migrations: { n: 18, last: 'M018' }, backups: [], backupBytes: 0 },
     money: { spent: 0, ceiling: 10, lastCall: null, lastRun: null }, files: [], leftovers: [], server: { version: 'nug-v6', port: 3005, pid: 1, node: 'v24', upSeconds: 5, search: null },
     freshness: { loadedAt: '2026-11-14T06:00:00.000Z', newFacts: 2, newWordplay: 0, newDuplicateFlags: 1, stale: true } };
   const cat = { ...Cat.catalogue(), pending: 3, setup: { suggested: 'setup', done: { migrate: true, index: true } } };
   const a = await adminView({ api: { ...stubApi([]), adminStatus: async () => status, adminDrift: async () => ({ ok: true, problems: [], warnings: [] }), adminOps: async () => cat, adminJobs: async () => ({ jobs: [] }) }, store: {} });
+  assert.ok(/Initial setup/.test(text(a.node)) && /new install/.test(text(a.node)), 'the tile is there, and amber'); tapTile(a.node, 'Initial setup');
   const at = text(a.node), steps = D.all(a.node, e => String(e.className || '').split(' ').includes('step__n')).map(e => e.textContent);
-  assert.ok(/Set up Muse/.test(at) && /Makes the database and every table in it/.test(at), 'it opened on Initial setup'); assert.deepStrictEqual(steps, ['1', '2', '3', '4', '5', '6', '7'], 'the seven setup steps are numbered in order');
+  assert.ok(/Set up Muse/.test(at) && /Makes the database and every table in it/.test(at), 'the sheet holds the setup flow'); assert.deepStrictEqual(steps, ['1', '2', '3', '4', '5', '6', '7'], 'the seven setup steps are numbered in order');
   assert.strictEqual((at.match(/looks done/g) || []).length, 2, 'migrate and index are marked done');
   assert.ok(/Muse is behind the database/.test(at) && /2 new facts, 1 duplicate flag/.test(at) && /muse restart/.test(at), 'the staleness notice says what changed and what to run');
 });
 
-test('screens: Tags is its own tab: three numbered steps, the review list inside step 2 with its buttons, paged, and only the restart step shows the freshness notice', async () => {
-  D.install(); const { adminView } = await imp('views/admin.mjs'), Cat = require('../code/lib/ops_catalogue'), { planFlow } = await imp('views/admin_tasks.mjs');
+test('screens: Tags is its own tile: three numbered steps, the review list inside step 2 with its buttons, paged, and the tile says how many tags wait', async () => {
+  D.install(); const { adminView } = await imp('views/admin.mjs'), Cat = require('../code/lib/ops_catalogue'), { planFlow, planTiles } = await imp('views/admin_tasks.mjs');
   const status = { counts: { notes: 3, version: 'nug-v6', byVersion: [], pending: 0, dupes: [], wordplay: [] }, database: { path: 'vault.db', bytes: 1000, at: null, migrations: { n: 20, last: 'M020' }, backups: [], backupBytes: 0 },
     money: { spent: 0, ceiling: 10, lastCall: null, lastRun: null }, files: [], leftovers: [], server: { version: 'nug-v6', port: 3005, pid: 1, node: 'v24', upSeconds: 5, search: null }, freshness: { loadedAt: '2026-11-17T05:56:00.000Z', stale: false } };
   const cat = { ...Cat.catalogue(), pending: 0, setup: { suggested: 'ongoing', done: {} } };
   assert.deepStrictEqual(planFlow(cat, 'tags').groups[0].items.map(i => i.task ? i.task.id : i.note), ['tag', 'review-tags', 'tag-writeback']);
-  assert.ok(!planFlow(cat, 'ongoing').groups.some(g => g.items.some(i => i.task && (i.task.id === 'tag' || i.task.id === 'tag-writeback'))), 'the tag tasks are not in Ongoing maintenance any more');
-  const seen = []; const prefs = { adminMode: 'tags' }; global.localStorage = { getItem: k => k === 'muse.adminMode' ? JSON.stringify('tags') : null, setItem() {} };
+  assert.ok(!planTiles(cat).some(t => t.id !== 'tags' && t.tasks.some(x => x.id === 'tag' || x.id === 'tag-writeback')), 'the tag tasks live only in the Tags tile');
+  const seen = [];
   const a = await adminView({ api: { ...stubApi([]), adminStatus: async () => status, adminDrift: async () => ({ ok: true, problems: [], warnings: [] }), adminOps: async () => cat, adminJobs: async () => ({ jobs: [] }),
     adminTags: async p => { seen.push(p); return { available: true, total: 60, matching: 60, shown: 2, untagged: 10, approvedUnwritten: 2, waiting: [{ tag: 'craft', notes: 2, titles: ['Japanese Parquetry'], candidates: [], suggestions: ['arts/handicraft'] }, { tag: 'history', notes: 1, titles: ['X'], candidates: ['arts/history', 'sports/history'], suggestions: [] }] }; } }, store: {} });
-  const notes = D.all(a.node, e => String(e.className || '').split(' ').includes('task--note')), review = notes.find(n => /Review the new tags/.test(text(n))), at = text(a.node);
+  assert.ok(/60 to review/.test(text(a.node)), 'the tile says how many new tags wait'); tapTile(a.node, 'Tags');
+  const notes = D.all(a.node, e => String(e.className || '').split(' ').includes('task--note')), review = notes.find(n => /Review the new tags/.test(text(n)));
   assert.ok(review && /craft/.test(text(review)) && /Accept tag/.test(text(review)) && /Reject tag/.test(text(review)) && /arts\/handicraft/.test(text(review)) && /arts\/history/.test(text(review)), 'the list is inside the review step');
   assert.ok(/Apply decisions/.test(text(review)) && /Clear decisions/.test(text(review)) && /Per page/.test(text(review)) && /of 60/.test(text(review)), 'queued decisions and a pager with a per-page choice');
   assert.deepStrictEqual(seen[0], { page: 1, size: 24, filter: 'all', q: '' }, 'the first page is asked for with the default size');
-  assert.ok(!/up to date|behind the database/.test(text(review)), 'the review step does not carry the restart notice'); assert.ok(/Tags/.test(at) && /Ongoing maintenance/.test(at) && /Initial setup/.test(at), 'three tabs');
+  assert.ok(!/up to date|behind the database/.test(text(review)), 'the review step does not carry the restart notice');
 });
 
 test('screens: Search puts its facts in a Results area (so h j k l and R reach them), with a pager above and below that the keyboard can tell apart', async () => {

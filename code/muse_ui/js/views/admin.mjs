@@ -6,6 +6,7 @@ import { tasksSection } from './admin_tasks.mjs';
 import { tagsSection } from './admin_tags.mjs';
 import { profileTab } from './admin_profile.mjs';
 import { updateBoard } from './admin_update.mjs';
+import { tileGrid } from './admin_tiles.mjs';
 
 // Admin, section 1: Status and health. It reads and reports; the one thing it runs is the drift check, which only reads too. The actions (ingest, pre-process,
 // back up and restore, restart) are added one section at a time from the coverage list in the vault note "QUARRY - Muse Admin Coverage", and each lands in the
@@ -50,23 +51,27 @@ export async function adminView({ api }) {
       stat('Server', uptime(x.server.upSeconds), 'version ' + x.server.version)), meter(pp));
   };
   fillBar(s);
-  let tasks = null;   // the notice that Muse is behind the database is repainted with the numbers when a job ends
-  const refreshBar = () => api.adminStatus().then(x => { fillBar(x); if (tasks) tasks.setFreshness(x.freshness); }).catch(() => {});
+  let tasks = null, tiles = null;   // the notice that Muse is behind the database, and the tile values, are repainted with the numbers when a job ends
+  const refreshBar = () => api.adminStatus().then(x => { fillBar(x); if (tasks) tasks.setFreshness(x.freshness); if (tiles) tiles.update(x); }).catch(() => {});
   const tagsPanel = await tagsSection({ api, onDone: refreshBar });   // drawn inside step 2 of the Tags group (the note step 'review-tags')
   const meta = typeof api.meta === 'function' ? await api.meta().catch(() => null) : null, profile = meta && meta.pack && Array.isArray(meta.pack.catalogue) ? profileTab({ api, meta }) : null;   // no catalogue (an old server): no Profile tab
   const board = typeof api.adminUpdate === 'function' ? await updateBoard({ api, onChange: refreshBar }).catch(() => null) : null;   // an old server has no update board: Admin is the task list, open
-  tasks = await tasksSection({ api, onJobEnd: refreshBar, freshness: s.freshness, extras: { 'review-tags': tagsPanel }, profile: profile });
-  const { actions, output } = tasks;
+  tasks = await tasksSection({ api, onJobEnd: refreshBar, freshness: s.freshness, extras: { 'review-tags': tagsPanel } });
+  // The tiles come last because Reports (below) is one of them: the page builds the reports panel, the tile grid opens it.
+  const driftBox = h('div', {}, h('div', { class: 'toolbar' }, driftBtn), out);
+  const tilesFor = reports => {
+    if (!tasks.cat) return h('p', { class: 'empty empty--error', text: 'The maintenance tiles are not available: the task list could not be read.' });
+    tiles = tileGrid({ cat: tasks.cat, status: s, meta, tasks, panels: { reports, profile }, before: { dev: driftBox }, tagsWaiting: () => tagsPanel.tagsWaiting == null ? null : tagsPanel.tagsWaiting });
+    return tiles.node;
+  };
   const node = h('div', { class: 'admin' },
-    h('div', { class: 'page-head' }, h('h1', { text: W.admin }), h('p', { text: 'What you can run from here comes first; the reports on the state of things are below. Every task checks first, shows what it would do, and asks before it spends money or deletes anything.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: W.admin }), h('p', { text: 'The update board says whether Muse is up to date and what needs you. Everything else is in the tiles below: tap one to open it. Every task checks first, shows what it would do, and asks before it spends money or deletes anything.' })),
     s.integrity && s.integrity.degraded ? h('div', { class: 'fresh fresh--stale integrity', role: 'alert' }, h('p', { text: 'Muse is in repair mode: the database does not match this code, so only Admin is working.' }), ...s.integrity.findings.map(x => h('p', { text: (x.level === 'fatal' ? 'Problem: ' : 'Note: ') + x.msg + (x.fix ? '  Fix: ' + x.fix : '') }))) : s.integrity && s.integrity.findings.length ? h('p', { class: 'fresh', role: 'status', text: 'Integrity notes: ' + s.integrity.findings.map(x => x.msg).join(' ') }) : null,
-    sv.setupMode ? h('p', { class: 'fresh fresh--stale', role: 'status', text: 'Muse started with no database, so it is running on an empty one. Choose Initial setup below and run "Create or update the database", then restart Muse (run  muse restart) so it reads the real one.' }) : null,
+    sv.setupMode ? h('p', { class: 'fresh fresh--stale', role: 'status', text: 'Muse started with no database, so it is running on an empty one. Open the Initial setup tile below and run "Create or update the database", then restart Muse (run  muse restart) so it reads the real one.' }) : null,
     bar,
     board,
-    (grid => board ? h('details', { class: 'admin__advanced' }, h('summary', { text: 'Advanced: every task, one at a time' }), grid) : grid)(h('div', { class: 'admin__grid' },
-      h('div', { class: 'admin__actions' }, h('h2', { class: 'admin__h' }, 'Actions', h('small', { text: 'the same tasks as the `muse ops` command' })), h('div', { class: 'toolbar' }, driftBtn), out, actions),
-      output ? h('aside', { class: 'admin__output', 'aria-label': 'Output of the last run' }, output) : null)),
-    (rep => board ? h('details', { class: 'admin__advanced' }, h('summary', { text: 'Reports: counts, database, money, files, server' }), rep) : h('div', {}, h('h2', { class: 'section__split', text: 'Reports' }), rep))(h('div', { class: 'reports' },
+    tasks.fresh,
+    tilesFor(h('div', { class: 'reports' },
     Section('Counts', c.version, Table([Row('Notes', n(c.notes)), ...c.byVersion.map(v => Row('Facts, ' + v.version, n(v.n), v.version === c.version ? 'the version Muse shows' : '')),
       Row('Notes waiting for ' + c.version, c.pending == null ? null : n(c.pending), 'what a paid run would process'),
       Row('Excluded from Muse', n(c.excluded || 0), c.excludedByHand ? n(c.excludedByHand) + ' set by hand: tick quarry_exclude in each note' : 'notes with quarry_exclude ticked'), ...c.dupes.map(x => Row('Duplicates, ' + x.status, n(x.n), 'hidden from Muse')),
@@ -79,7 +84,7 @@ export async function adminView({ api }) {
       Row('Last run', m.lastRun ? m.lastRun.kind + ', ' + when(m.lastRun.started_at) : null, m.lastRun && m.lastRun.finished_at ? 'finished ' + when(m.lastRun.finished_at) : m.lastRun ? 'not marked finished' : '')]),
       meter(pct)),
     Section('Your saved files', null, Table(s.files.map(f => Row(f.file, f.bytes == null ? 'missing' : size(f.bytes), f.at ? f.what + ' Last written ' + when(f.at) : f.what)))),
-    s.leftovers.length ? Section('Leftovers', 'clear them from Actions, under Safety and recovery', Table(s.leftovers.map(f => Row(f.name, size(f.bytes), when(f.at))))) : null,
+    s.leftovers.length ? Section('Leftovers', 'clear them with Tidy, in the Keep safe tile', Table(s.leftovers.map(f => Row(f.name, size(f.bytes), when(f.at))))) : null,
     Section('Server', null, Table([Row('Muse version', sv.version), Row('Port', sv.port), Row('Up for', uptime(sv.upSeconds), 'process ' + sv.pid + ', node ' + sv.node),
       Row('Search by meaning', sv.search ? (sv.search.meaning && (sv.search.meaning.state || (sv.search.meaning.ready ? 'ready' : 'not ready'))) : 'not set up')])))));
   return { node, title: W.admin };
