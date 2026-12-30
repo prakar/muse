@@ -6,6 +6,7 @@ import { tasksSection } from './admin_tasks.mjs';
 import { tagsSection } from './admin_tags.mjs';
 import { profileTab } from './admin_profile.mjs';
 import { updateBoard } from './admin_update.mjs';
+import { healthRow } from './admin_health.mjs';
 import { integrityBox } from './admin_health.mjs';
 import { tileGrid } from './admin_tiles.mjs';
 
@@ -41,6 +42,7 @@ export async function adminView({ api }) {
 
   // The status strip stays in view while you scroll (see .statusbar), and refreshes when a job ends, so the numbers a run changes are never stale.
   const bar = h('section', { class: 'statusbar', 'aria-label': 'Status at a glance' });
+  const dots = healthRow({ ping: () => api.adminHealth() });
   const fillBar = x => {
     const cc = x.counts, dd = x.database, mm = x.money, pp = mm.ceiling ? Math.min(100, Math.round(mm.spent / mm.ceiling * 100)) : 0;
     const stat = (k, v, note) => h('div', { class: 'stat' }, h('dt', { text: k }), h('dd', { text: v }), note ? h('small', { class: 'stat__note', text: note }) : null);
@@ -49,7 +51,7 @@ export async function adminView({ api }) {
       stat('Facts', n((cc.byVersion.find(v => v.version === cc.version) || {}).n), cc.version),
       stat('Database', size(dd.bytes), dd.backups[0] ? 'backed up ' + when(dd.backups[0].at) : 'no backup yet'),
       stat('Spent', '$' + mm.spent.toFixed(2), 'of $' + mm.ceiling.toFixed(2) + ' (' + pp + '%)'),
-      stat('Server', uptime(x.server.upSeconds), 'version ' + x.server.version)), meter(pp));
+      stat('Server', uptime(x.server.upSeconds), 'version ' + x.server.version)), meter(pp), dots.node);
   };
   fillBar(s);
   let tasks = null, tiles = null;   // the notice that Muse is behind the database, and the tile values, are repainted with the numbers when a job ends

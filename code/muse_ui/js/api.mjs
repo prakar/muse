@@ -42,6 +42,7 @@ export const api = {
   dipakaRun: body => request('/api/dipaka/run', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify(body) }),
   dipakaLabel: body => request('/api/dipaka/label', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify(body) }),
   dipakaDelete: body => request('/api/dipaka/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Muse': '1' }, body: JSON.stringify(body) }),
+  adminHealth: () => get('/api/admin/health', {}, null, { 'X-Muse': '1' }),
   adminIntegrity: () => get('/api/admin/integrity', {}, null, { 'X-Muse': '1' }),
   adminStatus: () => get('/api/admin/status', {}, 'admin', { 'X-Muse': '1' }),
   adminDrift: () => request('/api/admin/drift', { method: 'POST', headers: { 'X-Muse': '1' } }),
