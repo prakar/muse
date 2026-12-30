@@ -111,7 +111,7 @@ test('screens: Admin draws the catalogue\'s own order in two modes, numbers the 
   assert.deepStrictEqual(by.routine.items.map(i => i.task ? i.task.id : i.note), ['refresh', 'refresh-process', 'reprocess-edited', 'restart']); assert.strictEqual(by.routine.ordered, true); assert.strictEqual(by.pieces.collapsed, true);
   const shown = new Set(ongoing.groups.flatMap(g => g.items.filter(i => i.task).map(i => i.task.id)));
   assert.deepStrictEqual(Cat.TASKS.map(t => t.id).filter(id => !shown.has(id) && !cat.onPage.includes(id)), [], 'every task not shown elsewhere is on the page');
-  const setup = planFlow(cat, 'setup'); assert.deepStrictEqual(setup.groups[0].items.map(i => i.task.id), ['migrate', 'vault-sync', 'index', 'private-scan', 'nuggetize', 'refresh-process', 'heuristics', 'backup']);
+  const setup = planFlow(cat, 'setup'); assert.deepStrictEqual(setup.groups[0].items.map(i => i.task.id), ['migrate', 'vault-sync', 'index', 'nuggetize', 'refresh-process', 'heuristics', 'backup']);
   const grown = { ...cat, tasks: [...cat.tasks, { id: 'mystery', area: 'brand-new', title: 'Mystery', params: [] }] };
   assert.deepStrictEqual(planFlow(grown, 'ongoing').groups.at(-1).items.map(i => i.task.id), ['mystery'], 'a task no flow places still appears, under More');
   assert.strictEqual(planFlow({ tasks: [] }, 'ongoing'), null, 'no order from the server, no plan');
@@ -126,7 +126,7 @@ test('screens: Admin opens on Initial setup for an install without notes and fac
   const cat = { ...Cat.catalogue(), pending: 3, setup: { suggested: 'setup', done: { migrate: true, index: true } } };
   const a = await adminView({ api: { ...stubApi([]), adminStatus: async () => status, adminDrift: async () => ({ ok: true, problems: [], warnings: [] }), adminOps: async () => cat, adminJobs: async () => ({ jobs: [] }) }, store: {} });
   const at = text(a.node), steps = D.all(a.node, e => String(e.className || '').split(' ').includes('step__n')).map(e => e.textContent);
-  assert.ok(/Set up Muse/.test(at) && /Makes the database and every table in it/.test(at), 'it opened on Initial setup'); assert.deepStrictEqual(steps, ['1', '2', '3', '4', '5', '6', '7', '8'], 'the eight setup steps are numbered in order');
+  assert.ok(/Set up Muse/.test(at) && /Makes the database and every table in it/.test(at), 'it opened on Initial setup'); assert.deepStrictEqual(steps, ['1', '2', '3', '4', '5', '6', '7'], 'the seven setup steps are numbered in order');
   assert.strictEqual((at.match(/looks done/g) || []).length, 2, 'migrate and index are marked done');
   assert.ok(/Muse is behind the database/.test(at) && /2 new facts, 1 duplicate flag/.test(at) && /muse restart/.test(at), 'the staleness notice says what changed and what to run');
 });

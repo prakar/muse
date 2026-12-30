@@ -82,9 +82,6 @@ const TASKS = [
   { id: 'index', area: 'ingest', title: 'Index the vault', does: 'Read the vault copy into vault.db: only what changed (default) or everything.', effect: 'writes DB', group: 'db', dry: true, safe: 'only adds and updates notes from the vault, which can be read in again; the indexer takes its own copy before it removes notes',
     params: [P('mode', 'enum', 'What to index', { values: ['diff', 'full'], default: 'diff', help: 'diff = changed notes only' })],
     build: (p, go) => [script(go ? 'Index' : 'Index (dry run)', 'indexer.js', [p.mode === 'full' ? '--full' : '--diff', ...(go ? [] : ['--dry-run'])])] },
-  { id: 'private-scan', area: 'ingest', title: 'Scan for private notes', does: 'List notes that look private so you can review and move them. Never edits or moves a note; evidence is masked.', effect: 'writes files', group: null,
-    params: [P('min', 'int', 'Points needed to be listed', { min: 1, max: 20, default: 2 })],
-    build: (p, go, ctx) => [script('Scan', 'private_scan.js', ['--vault', copyPath(ctx.env, ctx.home), '--min', String(p.min), '--out', path.join(REPORTS(ctx.home), 'private-candidates.csv')])] },
   { id: 'find-notes', area: 'ingest', title: 'Find notes by pattern', does: 'List notes whose text matches a pattern (id, words, title). For picking a trial note.', effect: 'read-only', group: null,
     params: [P('pattern', 'text', 'Pattern (regular expression)', { required: true, max: 120 }), P('limit', 'int', 'How many', { min: 1, max: 200, default: 15 }), P('minWords', 'int', 'At least this many words', { min: 0, max: 5000, default: 0 })],
     build: p => [script('Find', 'find_notes.js', [p.pattern, '--limit', String(p.limit), ...(p.minWords ? ['--min-words', String(p.minWords)] : [])])] },
@@ -137,20 +134,13 @@ const TASKS = [
   { id: 'backup', area: 'safety', title: 'Back up the database now', does: 'A consistent, timestamped copy of vault.db beside it.', effect: 'writes files', group: null,
     params: [P('reason', 'text', 'Name tag (letters, digits, dashes)', { max: 24, pattern: /^[A-Za-z0-9-]*$/, default: 'manual' })],
     build: p => [internal('Back up', 'backup', [p.reason])] },
-  { id: 'backups-prune', area: 'safety', title: 'Delete old backups', does: 'Keep the newest N backups; the dry run lists what would go.', effect: 'writes files', group: 'db', dry: true, needs: 'count',
-    params: [P('keep', 'int', 'Keep the newest', { min: 1, max: 100, default: 5 })],
-    build: (p, go) => [internal(go ? 'Delete old backups' : 'Old backups (dry run)', 'prune', [String(p.keep), go ? 'go' : 'dry'])],
-    expectValue: (p, ctx) => Math.max(0, I.listBackups(ctx.home).length - p.keep) },
-  { id: 'tidy-runtime', area: 'safety', title: 'Tidy old backups, logs and review files', does: 'Delete runtime files past the policy in inventory.json: keeps the newest database backup and removes older ones after 7 days, plus old logs and review files. The dry run lists each file and the space freed. Deleted files cannot be restored.', effect: 'writes files', group: 'db', dry: true, needs: 'count', params: [],
-    build: (p, go, ctx) => [script(go ? 'Tidy runtime files' : 'Runtime files (dry run)', 'inventory.js', ['--trim', '--only', 'runtime', ...(go ? ['--go', '--expect', String(runtimeTrim(ctx).length)] : [])])],
-    expectValue: (p, ctx) => runtimeTrim(ctx).length },
+  { id: 'tidy', area: 'safety', title: 'Tidy old files', does: 'One clean-up with one count: runtime files past the policy in inventory.json (database backups older than 7 days, keeping the newest; old logs and review files), and the stale journals and interrupted files that interrupted runs leave. The check lists each file and the space freed. Deleted files cannot be restored.', effect: 'writes files', group: 'db', dry: true, needs: 'count', params: [],
+    build: (p, go, ctx) => [script(go ? 'Tidy runtime files' : 'Runtime files (dry run)', 'inventory.js', ['--trim', '--only', 'runtime', ...(go ? ['--go', '--expect', String(runtimeTrim(ctx).length)] : [])]), internal(go ? 'Delete leftovers' : 'Leftovers (dry run)', 'clean', [go ? 'go' : 'dry'])],
+    expectValue: (p, ctx) => runtimeTrim(ctx).length + I.leftovers(ctx.home).length },
   { id: 'restore', area: 'safety', title: 'Restore a backup', does: 'Replace vault.db with a backup. The current database is backed up first, so this can be undone. Restart Muse afterwards.', effect: 'writes DB', group: 'db', dry: true, needs: 'name',
     params: [P('name', 'text', 'Backup name', { required: true, max: 80, pattern: I.BACKUP_RE })],
     build: (p, go) => [internal(go ? 'Restore' : 'Restore (dry run)', 'restore', [p.name, go ? 'go' : 'dry'])],
-    expectValue: p => p.name },
-  { id: 'clean-leftovers', area: 'safety', title: 'Clear stale journals and interrupted files', does: 'Delete *.journal, *.interrupted-* and *.stale-* files left by interrupted runs.', effect: 'writes files', group: 'db', dry: true, needs: 'count', params: [],
-    build: (p, go) => [internal(go ? 'Delete leftovers' : 'Leftovers (dry run)', 'clean', [go ? 'go' : 'dry'])],
-    expectValue: (p, ctx) => I.leftovers(ctx.home).length }
+    expectValue: p => p.name }
 ];
 const TASK = new Map(TASKS.map(t => [t.id, t]));
 function byId(id) { return TASK.get(id); }
@@ -169,7 +159,6 @@ const FLOWS = {
       { task: 'migrate', why: 'Makes the database and every table in it. Nothing else can run before this.' },
       { task: 'vault-sync', why: 'Copies your vault into the folder Muse reads (without .git and .obsidian).' },
       { task: 'index', why: 'Reads the copy into the database: titles, tags, word counts.' },
-      { task: 'private-scan', why: 'Optional, advised before the first paid step: lists notes that look private so you can exclude them before anything is sent to a model.' },
       { task: 'nuggetize', why: 'A small trial first (the 20 shortest notes by default). Read what it extracts before you spend more.' },
       { task: 'refresh-process', why: 'Then everything waiting, plus duplicate flags, wordplay and the search index. Paid; you type the count back.' },
       { task: 'heuristics', why: 'Checks the heuristic registry against its source.' },
@@ -184,9 +173,9 @@ const FLOWS = {
         { task: 'refresh-process', why: 'Only if notes are waiting. Extracts facts, flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
         { task: 'reprocess-edited', why: 'Only if the check above found edited notes. Re-sends just those, never the unchanged ones, then flags duplicates, stores wordplay and rebuilds search. Paid; you type the count back.' },
         { note: 'restart', title: 'Restart Muse', why: 'Muse loads its facts when it starts, so new ones appear after a restart: run `muse restart`. This page tells you when it is behind the database.' }] },
-      { id: 'sometimes', title: 'Now and then', hint: 'Useful, but not part of every round.', tasks: ['backup', 'find-notes', 'private-scan', 'ollama-start'] },
+      { id: 'sometimes', title: 'Now and then', hint: 'Useful, but not part of every round.', tasks: ['backup', 'find-notes', 'ollama-start'] },
       { id: 'update', title: 'After an update', hint: 'When you have deployed new code.', tasks: ['migrate', 'search-build', 'heuristics'] },
-      { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['backups-prune', 'tidy-runtime', 'restore', 'clean-leftovers', 'check', 'audit'] },
+      { id: 'care', title: 'Recovery and cleanup', hint: 'Rare: something went wrong, or the backups folder is full.', tasks: ['tidy', 'restore', 'check', 'audit'] },
       { id: 'pieces', title: 'Individual steps', hint: 'The parts of the routine, one at a time, for options such as redo or a single note.', collapsed: true, tasks: ['fetch-vault', 'vault-sync', 'index', 'nuggetize', 'dedupe', 'wordplay'] }]
   }
 };

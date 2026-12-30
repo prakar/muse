@@ -93,12 +93,11 @@ test('ops plan: the vault copy is never the real vault, never a git folder', () 
   const dry = Cat.plan('vault-sync', {}, { ctx: c }).steps.find(x => x.cmd === 'rsync'); assert.ok(dry.args.includes('-n') && dry.args.includes('--exclude') && dry.args.includes('.git'));
 });
 
-test('ops internal: backup, prune, restore and clean do what they say, and restore can itself be undone', () => {
+test('ops internal: backup, restore and clean do what they say, and restore can itself be undone', () => {
   const f = fixture(), log = []; const L = s => log.push(s), b = { home: f.home, dbPath: f.dbPath, log: L };
   const n1 = I.backup({ ...b, reason: 'First One', now: new Date(2026, 9, 1, 10, 0, 0) }), n2 = I.backup({ ...b, reason: 'x', now: new Date(2026, 9, 2, 10, 0, 0) });
   assert.match(n1, /^vault\.db\.bak-20261001-100000-firstone$/); fs.utimesSync(path.join(f.home, n1), new Date(2026, 9, 1), new Date(2026, 9, 1)); fs.utimesSync(path.join(f.home, n2), new Date(2026, 9, 2), new Date(2026, 9, 2));
-  assert.deepStrictEqual(I.prune({ ...b, keep: 1 }), [n1], 'a dry prune lists the oldest'); assert.ok(fs.existsSync(path.join(f.home, n1)), 'and deletes nothing');
-  I.prune({ ...b, keep: 1, go: true }); assert.ok(!fs.existsSync(path.join(f.home, n1)) && fs.existsSync(path.join(f.home, n2)));
+  assert.deepStrictEqual(I.listBackups(f.home).map(x => x.name), [n2, n1], 'the newest backup is listed first');
   const db = new DatabaseSync(f.dbPath); db.exec("INSERT INTO vault_notes VALUES (6,'f','F',NULL,10,0)"); db.close();
   assert.strictEqual(I.restore({ ...b, name: n2 }), null, 'a dry restore changes nothing');
   const saved = I.restore({ ...b, name: n2, go: true }); const chk = new DatabaseSync(f.dbPath, { readOnly: true });
@@ -119,10 +118,10 @@ test('ops jobs: a job runs detached, leaves a log and a state, and tasks in one 
   // a runner that is "running" blocks its group; a runner that vanished becomes "lost" and no longer blocks
   const meta = { id: '20261031-120000-index', task: 'index', params: {}, go: true, dry: false, effect: 'writes DB', group: 'db', steps: [{ label: 'x' }], step: 0, state: 'running', pid: process.pid, started: new Date().toISOString(), finished: null, code: null };
   fs.writeFileSync(path.join(f.home, 'logs', 'jobs', meta.id + '.json'), JSON.stringify(meta));
-  const clash = err(() => jobs.start('clean-leftovers', {})); assert.ok(clash && clash.userError && clash.conflict === meta.id, 'the second db task is refused'); assert.match(clash.message, /same data/);
+  const clash = err(() => jobs.start('tidy', {})); assert.ok(clash && clash.userError && clash.conflict === meta.id, 'the second db task is refused'); assert.match(clash.message, /same data/);
   assert.ok(jobs.start('status', {}), 'a read-only task is not blocked');
   fs.writeFileSync(path.join(f.home, 'logs', 'jobs', meta.id + '.json'), JSON.stringify({ ...meta, pid: 2 ** 22 + 7, started: new Date(Date.now() - 60000).toISOString() }));
-  assert.strictEqual(jobs.get(meta.id).state, 'lost'); assert.ok(jobs.start('clean-leftovers', {}), 'a lost job no longer blocks');
+  assert.strictEqual(jobs.get(meta.id).state, 'lost'); assert.ok(jobs.start('tidy', {}), 'a lost job no longer blocks');
   assert.strictEqual(jobs.get('../../etc/passwd'), null, 'ids are checked');
 });
 
@@ -156,7 +155,7 @@ test('the catalogue places every task in the Ongoing view, every step in a flow 
   assert.deepStrictEqual([...ids].filter(id => !placed(id) && !c.onPage.includes(id)), [], 'no task can disappear from the page');
   const setup = c.flows.setup.groups[0].steps.map(s => s.task);
   assert.ok(setup.indexOf('migrate') < setup.indexOf('vault-sync') && setup.indexOf('vault-sync') < setup.indexOf('index') && setup.indexOf('index') < setup.indexOf('nuggetize') && setup.indexOf('nuggetize') < setup.indexOf('refresh-process'), 'a new install runs: database, copy, index, trial, the rest');
-  assert.ok(setup.indexOf('private-scan') > setup.indexOf('index') && setup.indexOf('private-scan') < setup.indexOf('nuggetize'), 'the private scan comes before anything is sent to a model');
+  assert.ok(!ids.has('private-scan') && !setup.includes('private-scan'), 'the private scan is retired: the quarry_exclude property replaced it');
   const routine = c.flows.ongoing.groups[0].steps; assert.deepStrictEqual(routine.map(s => s.task || s.note), ['refresh', 'refresh-process', 'reprocess-edited', 'restart'], 'the weekly routine: bring in, process, re-process edited (its own step), restart');
 });
 

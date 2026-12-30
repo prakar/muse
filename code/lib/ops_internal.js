@@ -1,5 +1,5 @@
 'use strict';
-// The small tasks that have no script of their own: status, pending count, backup, prune, restore, clean. Each prints plain lines (they run as job steps, so the
+// The small tasks that have no script of their own: status, pending count, backup, restore, clean. Each prints plain lines (they run as job steps, so the
 // job log shows them) and returns normally or throws. Dependencies are passed in, so tests use a temp folder.
 const fs = require('fs'), path = require('path');
 const { DatabaseSync } = require('node:sqlite');
@@ -37,16 +37,8 @@ function backup({ home, dbPath, reason = 'manual', log = console.log, now = new 
   if (!fs.existsSync(dbPath)) { log('No database yet, so there is nothing to back up.'); return null; }
   const db = openRead(dbPath);
   try { db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`); } finally { db.close(); }
-  log(`Backed up ${path.basename(dbPath)} to ${path.basename(dest)} (${mb(size(dest))}). Kept until "Tidy old backups, logs and review files" removes it: the newest is always kept, older ones after 7 days.`);
+  log(`Backed up ${path.basename(dbPath)} to ${path.basename(dest)} (${mb(size(dest))}). Kept until "Tidy old files" removes it: the newest is always kept, older ones after 7 days.`);
   return path.basename(dest);
-}
-
-// Keep the newest N; with go, delete the rest. Returns the names that would go (or went).
-function prune({ home, keep = 5, go = false, log = console.log }) {
-  const all = listBackups(home), doomed = all.slice(Math.max(0, keep));
-  log(`${all.length} backup(s); keeping the newest ${keep}; ${doomed.length} ${go ? 'deleted' : 'would be deleted'}${doomed.length ? ':' : '.'}`);
-  doomed.forEach(b => { log('  ' + b.name + '  ' + mb(b.bytes)); if (go) fs.unlinkSync(path.join(home, b.name)); });
-  return doomed.map(b => b.name);
 }
 
 // Put a backup back as vault.db. The current database is backed up first, under "pre-restore", so a restore can itself be undone.
@@ -213,4 +205,4 @@ async function ollamaStart({ url = process.env.OLLAMA_URL || 'http://127.0.0.1:1
 
 function pending({ dbPath, version, log = console.log }) { const n = pendingNotes(dbPath, version); log(`Pending notes: ${n}`); return n; }
 
-module.exports = { stamp, setupState, vaultDiff, fetchVault, candidates, waiting, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, prune, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };
+module.exports = { stamp, setupState, vaultDiff, fetchVault, candidates, waiting, tagCandidates, tagWriteCount, tagsWaiting, pendingNotes, listBackups, backup, restore, leftovers, clean, status, pending, ollamaStart, findOllama, BACKUP_RE };

@@ -150,7 +150,6 @@
     "lib/tagging.js",
     "muse_scratch.js",
     "nuggetizer.js",
-    "private_scan.js",
     "tagger.js",
     "wordplay.js"
    ],

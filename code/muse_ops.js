@@ -119,7 +119,6 @@ async function main() {
       else if (name === 'vault-diff') I.vaultDiff({ src: a[0], dst: a[1] });
       else if (name === 'fetch-vault') { try { I.fetchVault({ src: a[1], go: a[0] === 'go' }); } catch (e) { fail(e.message); } }
       else if (name === 'backup') I.backup({ ...base, reason: a[0] });
-      else if (name === 'prune') I.prune({ home: HOME, keep: parseInt(a[0], 10), go: a[1] === 'go' });
       else if (name === 'restore') I.restore({ ...base, name: a[0], go: a[1] === 'go' });
       else if (name === 'clean') I.clean({ home: HOME, go: a[0] === 'go' });
       else if (name === 'note') out(a.join(' '));
