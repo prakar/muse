@@ -218,3 +218,16 @@ test('waiting: the lined-up notes with title, kind, when changed and a couple of
   assert.strictEqual(U.waiting({ db: w.db, root: w.root, limit: 1 }).items.length, 1); assert.strictEqual(U.waiting({ db: w.db, root: w.root, limit: 1 }).total, 2);
   assert.strictEqual(U.snippet(w.root, '../outside.md'), '', 'a path outside the vault copy gives nothing');
 });
+
+test('settings: the update\'s provider comes from the environment, then muse.yaml, else gemini; an unknown one names where it came from', () => {
+  assert.strictEqual(P.settings({ env: {}, config: {} }).provider, 'gemini');
+  assert.strictEqual(P.settings({ env: {}, config: { update: { provider: 'claude' } } }).provider, 'claude');
+  assert.strictEqual(P.settings({ env: { MUSE_UPDATE_PROVIDER: 'grok' }, config: { update: { provider: 'claude' } } }).provider, 'grok', 'the environment wins');
+  assert.throws(() => P.settings({ env: { MUSE_UPDATE_PROVIDER: 'gpt' }, config: {} }), /MUSE_UPDATE_PROVIDER must be one of gemini, claude, grok, openrouter; it is "gpt"/);
+  assert.throws(() => P.settings({ env: {}, config: { update: { provider: 'x' } } }), /muse\.yaml update\.provider must be one of/);
+});
+
+test('update: the paid steps run with the provider the settings name', async () => {
+  const w = world(), jobs = fakeJobs(w), s = await U.runUpdate(deps(w, jobs, { settings: P.settings({ env: { MUSE_UPDATE_PROVIDER: 'claude' }, config: {} }) }));
+  assert.strictEqual(s.state, 'current'); assert.strictEqual(jobs.calls.find(c => c.task === 'refresh-process').params.provider, 'claude');
+});

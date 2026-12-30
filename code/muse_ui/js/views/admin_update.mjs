@@ -32,7 +32,7 @@ export async function updateBoard({ api, onChange = () => {} }) {
       v.open.length ? h('div', { class: 'board__needs' }, h('h3', { text: 'Needs you' }), h('ul', { class: 'board__list' }, v.open.map(a => h('li', {},
         h('span', { text: `${a.newReady + a.editedReady} note${a.newReady + a.editedReady === 1 ? '' : 's'}, about $${Number(a.estimateUsd || 0).toFixed(2)}. ${(a.reasons || []).join(' ')} Expires ${when(a.expires)}.` }),
         h('span', { class: 'toolbar' }, Button({ label: 'Approve', size: 'sm', variant: 'primary', onClick: () => act(() => api.adminApproval(a.id, 'approve'), 'Approved. It runs now.') }), Button({ label: 'Decline', size: 'sm', onClick: () => act(() => api.adminApproval(a.id, 'decline'), 'Declined. It is not raised again for these notes.') })))))) : null,
-      h('p', { class: 'hint', text: `This machine: ${v.role.role} (${v.role.source}). Daily ceiling $${v.settings.dailyCeilingUsd.toFixed(2)}, larger than ${v.settings.bulkLimit} notes asks first.` }), msg].filter(Boolean));   // a null child would show as the text "null"
+      h('p', { class: 'hint', text: `This machine: ${v.role.role} (${v.role.source}). Extraction by ${v.settings.provider}. Daily ceiling $${v.settings.dailyCeilingUsd.toFixed(2)}, larger than ${v.settings.bulkLimit} notes asks first.` }), msg].filter(Boolean));   // a null child would show as the text "null"
     clearTimeout(timer); if (v.busy) timer = setTimeout(() => { draw().then(onChange); }, 3000);
   }
   await draw();

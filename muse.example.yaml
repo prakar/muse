@@ -19,3 +19,9 @@ pack: quiz
 #       then fetches the vault from its git remote (fast-forward only). On dev that step is skipped.
 #       MUSE_ROLE, if set, wins.
 # role: staging
+#
+# update: the standing policy of the daily update (`muse update`). Each key has an environment variable that wins over it.
+#       daily_ceiling_usd (MUSE_UPDATE_DAILY_USD, 0.25), bulk_limit (MUSE_UPDATE_BULK, 15), settle_minutes (MUSE_UPDATE_SETTLE_MIN, 10),
+#       provider (MUSE_UPDATE_PROVIDER, gemini): the model provider the paid steps use; gemini, claude, grok or openrouter.
+# update:
+#   provider: gemini

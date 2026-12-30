@@ -63,7 +63,7 @@ async function updateCommands(flags, pos) {
   if (cmd === 'update') {
     const sub = pos[0];
     if (sub === 'pause' || sub === 'resume') { U.pause(HOME, sub === 'pause'); return out(sub === 'pause' ? 'Paused: updates start nothing until you run "update resume".' : 'Resumed.'); }
-    if (sub === 'state') { const st = U.readState(HOME), o = { state: st, paused: U.isPaused(HOME), role: K.role, settings: K.settings, open: U.approvals(HOME).list().filter(a => a.status === 'open') }; return out(json ? JSON.stringify(o, null, 1) : showState(st) + `\nRole: ${K.role.role} (${K.role.source}).  Paused: ${o.paused ? 'yes' : 'no'}.  Open requests: ${o.open.length}.`); }
+    if (sub === 'state') { const st = U.readState(HOME), o = { state: st, paused: U.isPaused(HOME), role: K.role, settings: K.settings, open: U.approvals(HOME).list().filter(a => a.status === 'open') }; return out(json ? JSON.stringify(o, null, 1) : showState(st) + `\nRole: ${K.role.role} (${K.role.source}).  Paused: ${o.paused ? 'yes' : 'no'}.  Open requests: ${o.open.length}.  Provider: ${K.settings.provider}.`); }
     if (sub) fail('Usage: muse ops update [state|pause|resume] [--json]');
     let r; try { r = await U.runUpdate({ ...deps, manual: !!flags.now }); } catch (e) { fail(e.message); }
     out(json ? JSON.stringify(r, null, 1) : showState(r)); process.exit(r.state === 'blocked' || r.state === 'busy' ? 1 : 0);
