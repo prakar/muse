@@ -4,7 +4,7 @@ import { Pager, PAGE_SIZES } from '../components/pager.mjs';
 import { toast } from '../components/toast.mjs';
 import { getPref, setPref } from '../prefs.mjs';
 
-// Admin, the Tags tab: the new tags waiting for your decision. The model proposes tags; rules approve the ones already in your vocabulary; only a tag that is NEW (or a short
+// Admin, the Tags tile: the new tags waiting for your decision. The model proposes tags; rules approve the ones already in your vocabulary; only a tag that is NEW (or a short
 // name that could mean several tags) waits here. The list is paged and filtered by the server, so it stays quick at thousands of tags. Decisions are QUEUED on the page and
 // applied together (a few jobs, because the Muse server never writes the database itself): you can change your mind before anything is written.
 // Keys on a focused row: a accept, r reject, 1-3 use the suggested tag, c clear, j/k or the arrows move.
@@ -65,7 +65,7 @@ export async function tagsSection({ api, onDone = null }) {
   }
   async function load() {
     let t; try { t = await api.adminTags({ page, size, filter, q }); } catch (e) { section.replaceChildren(h('p', { class: 'empty empty--error', text: 'Could not read the waiting tags: ' + e.message })); return; }
-    if (!t.available) { section.replaceChildren(h('p', { class: 'empty', text: 'The tag tables are not in this database yet. Run “Create or update the database” in Ongoing maintenance first.' })); return; }
+    if (!t.available) { section.replaceChildren(h('p', { class: 'empty', text: 'The tag tables are not in this database yet. Run “Create or update the database” in the Keep safe tile first.' })); return; }
     data = t; section.tagsWaiting = t.total; head.textContent = n(t.untagged) + ' notes have no tags. ' + n(t.approvedUnwritten) + ' notes have approved tags not yet written into your notes. ' + n(t.total) + ' new tags are waiting' + (t.matching !== t.total ? ', ' + n(t.matching) + ' match this filter' : '') + '.';
     drawBar(); drawList(); drawFoot();
   }

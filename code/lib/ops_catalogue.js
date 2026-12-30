@@ -105,7 +105,7 @@ const TASKS = [
     params: [P('limit', 'int', 'At most this many notes', { min: 1, max: 5000 })],
     build: (p, go) => [script(go ? 'Write tags into notes' : 'Tag writeback (dry run)', 'tagger.js', ['--writeback', ...(p.limit ? ['--limit', String(p.limit)] : []), ...(go ? ['--confirm'] : [])])],
     expectValue: (p, ctx) => I.tagWriteCount({ dbPath: ctx.dbPath, limit: p.limit || 0, log: () => {} }) },
-  { id: 'tag-decide', area: 'prep', title: 'Decide new tags', does: 'Apply decisions on new tags (accept: it joins the vocabulary; reject; or use a vocabulary tag instead). Run from the Tags tab, which queues decisions and applies them together.', effect: 'writes DB', group: 'db', safe: 'it only changes the status of waiting proposals in tag_proposals, and a decision can be reversed by editing that table',
+  { id: 'tag-decide', area: 'prep', title: 'Decide new tags', does: 'Apply decisions on new tags (accept: it joins the vocabulary; reject; or use a vocabulary tag instead). Run from the Tags tile, which queues decisions and applies them together.', effect: 'writes DB', group: 'db', safe: 'it only changes the status of waiting proposals in tag_proposals, and a decision can be reversed by editing that table',
     params: [P('decisions', 'string', 'Decisions: tag|action|use-instead, separated by ;', { required: true, max: 8000, pattern: /^[a-z0-9\-\/|;]+$/ })],
     build: p => [script('Decide tags', 'tagger.js', ['--decide-batch', p.decisions])] },
   { id: 'dedupe', area: 'prep', title: 'Flag duplicate facts', does: 'Report duplicates (default), record the flags, or clear them. No fact is ever deleted. Free.', effect: 'writes DB', group: 'db', safe: 'only the duplicate flags change, and a re-run rebuilds them; no fact is deleted', dry: true,
@@ -149,7 +149,7 @@ function byId(id) { return TASK.get(id); }
 const describe = t => ({ id: t.id, area: t.area, title: t.title, does: t.does, effect: t.effect, group: t.group, dry: !!t.dry, backup: !!t.backup, backupAbove: t.backupAbove == null ? null : t.backupAbove, backupNote: t.backupNote || null, safe: t.safe || null, needs: t.needs || null, params: t.params.map(({ pattern, ...d }) => d) });
 // The order a person works in, for the two situations Admin serves. The server owns this, so the page, the CLI and any bot calling the API all see the same order; a front
 // door only draws it. A step is { task, why } or { note, ... } for something done outside Admin. A group with `ordered` is numbered 1, 2, 3. A task may appear in more than
-// one place. Every task that is not shown elsewhere on the page must appear in the Ongoing view (test/muse_ops.test.js checks), so a new task cannot vanish from Admin.
+// one place. Every task that is not shown elsewhere on the page must appear in a tile (test/muse_ops.test.js checks), so a new task cannot vanish from Admin.
 const ON_PAGE = ['status', 'drift', 'tag-decide', 'refresh', 'refresh-process', 'reprocess-edited'];   // shown elsewhere on the page, not as a task card: the status strip, the drift button in Dev tools, the tag review list, and the three that Run now and the daily update do for you
 const FLOWS = {
   setup: {

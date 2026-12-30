@@ -24,7 +24,7 @@ export function healthRow({ ping, every = 60000, setTimer = setTimeout, clearTim
     try { const r = await ping(); dots = (r && r.dots) || []; at = r && r.checked; misses = 0; } catch (e) { misses += 1; }
     draw(); timer = later(setTimer, tick, every);
   };
-  draw(); timer = later(setTimer, tick, every);
+  draw(); timer = later(setTimer, tick, 0);   // the first answer fills in the other dots at once, not a minute later
   return { node, tick, stop: () => clearTimer(timer) };
 }
 

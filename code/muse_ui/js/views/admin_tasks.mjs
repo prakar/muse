@@ -102,7 +102,7 @@ export async function tasksSection({ api, onJobEnd = null, freshness = null, ext
     const clock = f && f.loadedAt ? when(f.loadedAt) : '';
     const bits = f ? [f.newFacts && f.newFacts + ' new fact' + (f.newFacts === 1 ? '' : 's'), f.newWordplay && f.newWordplay + ' wordplay pair' + (f.newWordplay === 1 ? '' : 's'), f.newDuplicateFlags && f.newDuplicateFlags + ' duplicate flag' + (f.newDuplicateFlags === 1 ? '' : 's')].filter(Boolean) : [];
     fresh.forEach(el => {
-      el.className = 'fresh ' + (f && f.stale ? 'fresh--stale' : 'fresh--ok'); el.hidden = !f; el.setAttribute('role', 'status');
+      el.className = 'fresh ' + (f && f.stale ? 'fresh--stale' : 'fresh--ok'); el.hidden = !(f && f.stale); el.setAttribute('role', 'status');
       el.textContent = !f ? '' : f.stale ? `Muse is behind the database. It loaded at ${clock}; since then the database gained ${bits.join(', ')}. Restart Muse to see them: run  muse restart` : `Muse is up to date with the database (loaded ${clock}).`;
     });
   };

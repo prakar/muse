@@ -69,7 +69,7 @@ export async function adminView({ api }) {
   };
   const health = s.integrity ? integrityBox({ first: s.integrity, ping: () => api.adminIntegrity(), every: 10 * 60 * 1000 }) : null;
   const node = h('div', { class: 'admin' },
-    h('div', { class: 'page-head' }, h('h1', { text: W.admin }), h('p', { text: 'The update board says whether Muse is up to date and what needs you. Everything else is in the tiles below: tap one to open it. Every task checks first, shows what it would do, and asks before it spends money or deletes anything.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: W.admin }), h('p', { text: 'Every task checks first, shows what it would do, and asks before it spends money or deletes anything.' })),
     s.integrity ? health.node : null,
     sv.setupMode ? h('p', { class: 'fresh fresh--stale', role: 'status', text: 'Muse started with no database, so it is running on an empty one. Open the Initial setup tile below and run "Create or update the database", then restart Muse (run  muse restart) so it reads the real one.' }) : null,
     bar,
