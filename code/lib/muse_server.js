@@ -196,7 +196,7 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
       }
       if (u.pathname === '/api/admin/drift' && req.method === 'POST') return admin.runDrift().then(r => json(res, r), e => json(res, { error: e.message }, 500));
       // The update board: what `muse update` last decided, the requests waiting for you, and the two overrides (run now, pause). A run is long, so it starts in the background and the page polls this.
-      if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(update), { busy: !!updating, progress: updating && ops ? ops.running().map(j => ({ title: j.title, steps: (j.steps || []).map(x => x.label), step: j.step })) : [] }));
+      if (update && u.pathname === '/api/admin/update' && req.method === 'GET') return json(res, Object.assign(require('./update_kit').updateView(Object.assign({}, update, { deps: Object.assign({}, update.deps, updating ? { openDb: null } : {}) })), { busy: !!updating, progress: updating && ops ? ops.running().map(j => ({ title: j.title, steps: (j.steps || []).map(x => x.label), step: j.step })) : [] }));
       if (update && u.pathname === '/api/admin/update/run' && req.method === 'POST') {
         if (update.role.role !== 'staging') return json(res, { error: 'This is the development machine: the update runs on the staging machine, where the vault arrives by fetch. Nothing was started.' }, 409);
         if (updating) return json(res, { error: 'An update is already running.' }, 409);

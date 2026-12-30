@@ -47,6 +47,10 @@ test('update board: the headline, the needs-you list and the buttons come from t
   const btn = label => D.all(node, e => e.tag === 'button' && e.textContent.trim() === label)[0], click = b => b.listeners.click[0]({});
   click(btn('Run now')); await new Promise(r => setTimeout(r, 20)); click(btn('Approve')); await new Promise(r => setTimeout(r, 20)); click(btn('Pause updates')); await new Promise(r => setTimeout(r, 20));
   assert.deepStrictEqual(calls, [['run', true], ['req-000001', 'approve'], ['pause', true]]);
+  v = view({ waiting: { total: 3, items: [{ id: 41, title: 'Kyoto trip', kind: 'new', changedAt: '2026-12-29T18:00:00Z', snippet: 'The night train leaves at nine.' }, { id: 42, title: 'Ramen', kind: 'edited', changedAt: null, snippet: '' }] }, open: [] });
+  const q = await updateBoard({ api }), tq = text(q); assert.ok(/Lined up \(3\)/.test(tq) && /Kyoto trip/.test(tq) && /new, saved/.test(tq) && /The night train leaves at nine\./.test(tq) && /and 1 more/.test(tq) && /edited/.test(tq));
+  assert.ok(D.all(q, e => e.tag === 'em' && /night train/.test(e.textContent)).length === 1, 'the lines from the note are in italics');
+  assert.ok(D.all(q, e => e.tag === 'a' && e.attrs.href === '#/admin?note=41').length === 1, 'the title opens the note beside the page');
   v = view({ busy: true, progress: [{ title: 'Bring Muse up to date', steps: ['Fetch', 'Copy', 'Index', 'Count'], step: 2 }], open: [] });
   const run = await updateBoard({ api }), tr = text(run); assert.ok(/Update running/.test(tr) && /\u2713 Fetch/.test(tr) && /\u25CF Index/.test(tr) && /Count/.test(tr) && /Ready/.test(tr) && !/already running/.test(tr), 'waypoints show done, current and to come');
   assert.ok(D.all(run, e => e.attrs && e.attrs['aria-current'] === 'step').length === 1, 'one step is marked current');

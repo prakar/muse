@@ -1,5 +1,6 @@
 import { h } from '../dom.mjs';
 import { Button } from '../components/button.mjs';
+import { build } from '../router.mjs';
 
 // The update board: the first thing Admin shows. It reports what the daily update last decided, lists what needs your OK, and keeps two overrides: Run now and Pause.
 // Everything else on the page is under "Advanced". The server holds every rule (the ceiling, the bulk guard, the quiet period); this file only draws and asks.
@@ -8,6 +9,10 @@ const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric'
 
 // The steps of the job that is running, as waypoints: done, current, still to come. One list per job (the free refresh, then each paid step), then the finish.
 const waypoints = jobs => h('div', { class: 'board__way', role: 'group', 'aria-label': 'Progress' }, jobs.map(j => h('ol', { class: 'way', 'aria-label': j.title }, [...j.steps.map((label, i) => h('li', { class: 'way__step ' + (i < j.step ? 'way__step--done' : i === j.step ? 'way__step--now' : ''), 'aria-current': i === j.step ? 'step' : null, text: (i < j.step ? '\u2713 ' : i === j.step ? '\u25CF ' : '') + label })), h('li', { class: 'way__step', text: 'Ready' })])));
+// The notes lined up for the next paid run: each title opens the note beside the page; under it, in italics, the first lines of the note, so the queue is recognisable days later.
+const lineup = w => h('div', { class: 'board__queue' }, h('h3', { text: `Lined up (${w.total})` }), h('ul', { class: 'board__list' }, w.items.map(n => h('li', {},
+  h('a', { href: build('admin', {}, { note: n.id }), text: n.title }), h('small', { class: 'hint', text: `  ${n.kind === 'edited' ? 'edited' : 'new'}${n.changedAt ? ', saved ' + when(n.changedAt) : ''}` }),
+  n.snippet ? h('p', { class: 'board__snip' }, h('em', { text: n.snippet })) : null))), w.total > w.items.length ? h('p', { class: 'hint', text: `and ${w.total - w.items.length} more` }) : null);
 export async function updateBoard({ api, onChange = () => {} }) {
   const box = h('section', { class: 'board', 'aria-label': 'Update' }), msg = h('p', { class: 'hint board__msg', role: 'status', 'aria-live': 'polite' });
   let timer = null;
@@ -21,6 +26,7 @@ export async function updateBoard({ api, onChange = () => {} }) {
     box.replaceChildren(...[h('h2', { class: 'admin__h', text: 'Update' }),
       h('p', { class: cls, role: 'status', text: (key ? HEADLINE[key] || key : 'No update has run yet.') + (st && st.at ? '  Checked ' + when(st.at) + '.' : '') }),
       st && st.reasons && st.reasons.length ? h('ul', { class: 'board__why' }, st.reasons.map(r => h('li', { text: r }))) : null,
+      v.waiting && v.waiting.items.length ? lineup(v.waiting) : null,
       v.busy && v.progress && v.progress.length ? waypoints(v.progress) : null,
       h('div', { class: 'toolbar' }, run, pause), h('p', { class: 'hint', text: v.role.role !== 'staging' ? 'Run now works on the staging machine, where the vault arrives by fetch. This is the development machine.' : 'Run now sees only notes that have reached this machine: commit and sync them in Obsidian first. A daily update runs by itself; this button skips the quiet period.' }),
       v.open.length ? h('div', { class: 'board__needs' }, h('h3', { text: 'Needs you' }), h('ul', { class: 'board__list' }, v.open.map(a => h('li', {},

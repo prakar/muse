@@ -194,3 +194,27 @@ test('CLI: state, pause, resume and the approvals list work from the command lin
   const bad = spawnSync(process.execPath, ['--no-warnings', OPS, 'update', 'state'], { encoding: 'utf8', env: { ...process.env, QUARRY_HOME: home, MUSE_ROLE: 'prod' } });
   assert.strictEqual(bad.status, 1); assert.match(bad.stderr, /"dev" or "staging"/);
 });
+
+test('update: on staging the commit time, not the file time, says when a note was last edited', async () => {
+  const w = world([[1, 'A', 40, JUST]]), jobs = fakeJobs(w);   // the file looks two minutes old, because git has just fetched it
+  const s = await U.runUpdate(deps(w, jobs, { editedAt: () => NOW - 3 * 3600000 }));
+  assert.deepStrictEqual(jobs.calls.map(c => c.task), ['refresh', 'refresh-process'], 'committed three hours ago: it is settled');
+  assert.strictEqual(s.state, 'current');
+  const w2 = world([[1, 'A', 40, QUIET]]), j2 = fakeJobs(w2), s2 = await U.runUpdate(deps(w2, j2, { editedAt: () => NOW - 60000 }));
+  assert.deepStrictEqual([s2.state, s2.action], ['waiting', 'wait'], 'committed a minute ago: it still waits, whatever the file says');
+  const w3 = world([[1, 'A', 40, JUST]]), j3 = fakeJobs(w3), s3 = await U.runUpdate(deps(w3, j3, { editedAt: () => null }));
+  assert.strictEqual(s3.action, 'wait', 'git cannot say: the file time is the fallback');
+});
+
+test('waiting: the lined-up notes with title, kind, when changed and a couple of lines to jog the memory', () => {
+  const w = world([[1, 'Kyoto trip', 40, QUIET], [2, 'Tiny', 2, QUIET], [3, 'Ramen', 60, JUST]]);
+  fs.writeFileSync(path.join(w.root, 'Kyoto trip.md'), '---\ntags: [travel]\n---\n# Kyoto trip\n\nThe night train leaves at nine.\nBook the ryokan early.\nMore text.\n');
+  fs.writeFileSync(path.join(w.root, 'Ramen.md'), 'Tonkotsu needs a day of simmering.\n');
+  const r = U.waiting({ db: w.db, root: w.root, editedAt: rel => (rel === 'Ramen.md' ? NOW - 600000 : null) });
+  assert.strictEqual(r.total, 2, 'a note under 3 words is not work and is not listed');
+  assert.deepStrictEqual(r.items.map(i => i.title), ['Ramen', 'Kyoto trip'], 'newest change first');
+  assert.strictEqual(r.items[0].title, 'Ramen'); assert.strictEqual(r.items[0].changedAt, new Date(NOW - 600000).toISOString());
+  const k = r.items.find(i => i.title === 'Kyoto trip'); assert.strictEqual(k.kind, 'new'); assert.strictEqual(k.snippet, 'Kyoto trip / The night train leaves at nine.', 'front matter skipped, heading marks removed, two lines');
+  assert.strictEqual(U.waiting({ db: w.db, root: w.root, limit: 1 }).items.length, 1); assert.strictEqual(U.waiting({ db: w.db, root: w.root, limit: 1 }).total, 2);
+  assert.strictEqual(U.snippet(w.root, '../outside.md'), '', 'a path outside the vault copy gives nothing');
+});
