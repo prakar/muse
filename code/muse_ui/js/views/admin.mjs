@@ -6,6 +6,7 @@ import { tasksSection } from './admin_tasks.mjs';
 import { tagsSection } from './admin_tags.mjs';
 import { profileTab } from './admin_profile.mjs';
 import { updateBoard } from './admin_update.mjs';
+import { integrityBox } from './admin_health.mjs';
 import { tileGrid } from './admin_tiles.mjs';
 
 // Admin, section 1: Status and health. It reads and reports; the one thing it runs is the drift check, which only reads too. The actions (ingest, pre-process,
@@ -64,9 +65,10 @@ export async function adminView({ api }) {
     tiles = tileGrid({ cat: tasks.cat, status: s, meta, tasks, panels: { reports, profile }, before: { dev: driftBox }, tagsWaiting: () => tagsPanel.tagsWaiting == null ? null : tagsPanel.tagsWaiting });
     return tiles.node;
   };
+  const health = s.integrity ? integrityBox({ first: s.integrity, ping: () => api.adminIntegrity(), every: 10 * 60 * 1000 }) : null;
   const node = h('div', { class: 'admin' },
     h('div', { class: 'page-head' }, h('h1', { text: W.admin }), h('p', { text: 'The update board says whether Muse is up to date and what needs you. Everything else is in the tiles below: tap one to open it. Every task checks first, shows what it would do, and asks before it spends money or deletes anything.' })),
-    s.integrity && s.integrity.degraded ? h('div', { class: 'fresh fresh--stale integrity', role: 'alert' }, h('p', { text: 'Muse is in repair mode: the database does not match this code, so only Admin is working.' }), ...s.integrity.findings.map(x => h('p', { text: (x.level === 'fatal' ? 'Problem: ' : 'Note: ') + x.msg + (x.fix ? '  Fix: ' + x.fix : '') }))) : s.integrity && s.integrity.findings.length ? h('p', { class: 'fresh', role: 'status', text: 'Integrity notes: ' + s.integrity.findings.map(x => x.msg).join(' ') }) : null,
+    s.integrity ? health.node : null,
     sv.setupMode ? h('p', { class: 'fresh fresh--stale', role: 'status', text: 'Muse started with no database, so it is running on an empty one. Open the Initial setup tile below and run "Create or update the database", then restart Muse (run  muse restart) so it reads the real one.' }) : null,
     bar,
     board,

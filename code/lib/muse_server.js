@@ -185,6 +185,8 @@ function createServer({ model, marks, notes, version, uiRoot, search = null, eve
       if (!admin) return json(res, { error: 'Admin is not set up on this server.' }, 503);
       if (req.headers['x-muse'] !== '1') return json(res, { error: 'missing X-Muse header' }, 403);
       if (u.pathname === '/api/admin/status' && req.method === 'GET') return json(res, admin.status());
+      // The integrity check again, so the page can keep its health box current without a reload (read-only).
+      if (u.pathname === '/api/admin/integrity' && req.method === 'GET') return json(res, admin.integrityNow() || { state: 'unknown', level: 'unknown', findings: [] });
       // Choose the profile for the next start. Writes muse.yaml only; nothing running changes. Refused while a job runs (a job's results belong to one profile).
       if (u.pathname === '/api/admin/profile' && req.method === 'POST') {
         if (!/application\/json/.test(req.headers['content-type'] || '')) return json(res, { error: 'json only' }, 415);

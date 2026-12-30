@@ -9,8 +9,12 @@ const stat = f => { try { const s = fs.statSync(f); return { bytes: s.size, at: 
 const q = (db, sql, args = []) => { try { return db.prepare(sql).all(...args); } catch (e) { return null; } };
 const one = (db, sql, args = []) => { const r = q(db, sql, args); return r && r[0] ? r[0] : null; };
 
-function createAdmin({ home, dbPath, db, version, port, search = null, ceiling = parseFloat(process.env.BUDGET_CEILING_USD || '10.00'), now = () => Date.now(), drift = null, loadedAt = null, setupMode = false, integrity = null, degraded = false }) {
+function createAdmin({ home, dbPath, db, version, port, search = null, ceiling = parseFloat(process.env.BUDGET_CEILING_USD || '10.00'), now = () => Date.now(), drift = null, loadedAt = null, setupMode = false, integrity = null, degraded = false, recheck = null }) {
   const started = now();
+  // The start-up check, kept fresh: a database job changes what it would say, so Admin can ask for it again (read-only, milliseconds).
+  let integ = integrity, integAt = integrity ? now() : null;
+  const integrityView = () => integ && { state: integ.state, level: integ.level, degraded, findings: integ.findings, ms: integ.ms, checkedAt: new Date(integAt).toISOString() };
+  function integrityNow() { if (recheck) { try { integ = recheck(); integAt = now(); } catch (e) { /* keep the last result; the age shows it */ } } return integrityView(); }
   function backups() {
     let names = []; try { names = fs.readdirSync(home); } catch (e) { /* folder unreadable */ }
     return names.filter(n => /^vault\.db\.bak-/.test(n)).map(n => ({ name: n, ...stat(path.join(home, n)) })).filter(x => x.bytes != null).sort((a, b) => b.at.localeCompare(a.at));
@@ -49,7 +53,7 @@ function createAdmin({ home, dbPath, db, version, port, search = null, ceiling =
       files: SIDECARS.map(([file, what]) => ({ file, what, ...(stat(path.join(home, file)) || { bytes: null, at: null }) })).concat(vectors()),
       leftovers: leftovers(),
       freshness: freshness(),
-      integrity: integrity && { state: integrity.state, level: integrity.level, degraded, findings: integrity.findings, ms: integrity.ms },
+      integrity: integrityView(),
       server: { setupMode, version, port, pid: process.pid, node: process.version, upSeconds: Math.round((now() - started) / 1000), search: search ? search.status() : null }
     };
   }
@@ -57,6 +61,6 @@ function createAdmin({ home, dbPath, db, version, port, search = null, ceiling =
     if (!drift) return { ok: false, error: 'The drift check is not available on this server.' };
     const r = await drift(); return { ok: !r.problems.length, problems: r.problems.map(p => p.kind + ': ' + p.msg), warnings: r.warnings.map(p => p.msg), stats: r.stats };
   }
-  return { status, runDrift };
+  return { status, runDrift, integrityNow };
 }
 module.exports = { createAdmin };
